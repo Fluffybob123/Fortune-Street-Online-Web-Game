@@ -2,6 +2,8 @@ import type { CSSProperties, ReactNode } from "react";
 import {
   describeTile,
   findTile,
+  getLegalActions,
+  movementExits,
   tileDisplayName,
   type GameAction,
   type PublicGameView,
@@ -95,11 +97,23 @@ export function ActionBanner({ view, isAnimating, animatingSeat, onAction, busy,
   const human = active.controller === "human";
   const movement = view.movement;
   const ownMovement = movement && movement.seat === active.seat ? movement : null;
-  const showRoll = ownMovement && view.phase !== "awaitRoll" ? ownMovement.roll : 0;
+  const showRoll = ownMovement && view.phase !== "awaitRoll" && view.phase !== "awaitDirection" ? ownMovement.roll : 0;
   const movingNow = isAnimating && animatingSeat === active.seat;
   const currentTile = findTile(view.board, active.position);
   const currentLabel = currentTile ? tileDisplayName(currentTile) : "current tile";
   const hasShares = Object.values(active.shares).some((count) => count > 0);
+  const directionActions =
+    view.phase === "awaitDirection" && human
+      ? getLegalActions(view, active.seat).filter(
+          (action): action is Extract<GameAction, { type: "chooseDirection" }> => action.type === "chooseDirection",
+        )
+      : [];
+  const exitActions =
+    view.phase === "awaitExit" && human
+      ? getLegalActions(view, active.seat).filter(
+          (action): action is Extract<GameAction, { type: "chooseExit" }> => action.type === "chooseExit",
+        )
+      : [];
 
   const bannerStyle: CSSProperties = {
     borderLeftColor: def.color,
@@ -121,6 +135,56 @@ export function ActionBanner({ view, isAnimating, animatingSeat, onAction, busy,
         Hopping tile by tile{movement && movement.seat === active.seat ? ` · rolled ${movement.roll}` : ""}…
       </p>
     );
+  } else if (view.phase === "awaitDirection") {
+    if (human) {
+      headline = "Choose your direction";
+      body = (
+        <div className="space-y-2">
+          <p className="text-sm font-semibold text-ink-soft">
+            Pick forward or backward before you roll. You can choose direction at the start, after landing on the Bank,
+            after a warp, or from a turning-point card.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {directionActions.map((action) => {
+              const next = currentTile ? movementExits(view.board, currentTile.id, action.direction) : [];
+              const names = next
+                .slice(0, 2)
+                .map((tileId) => describeTile(view, tileId))
+                .join(" or ");
+              return (
+                <button
+                  key={action.direction}
+                  type="button"
+                  className={`ink-button ${action.direction === "forward" ? "btn-harbor" : "btn-secondary"} text-left`}
+                  onClick={() => onAction(action)}
+                  disabled={busy || isAnimating}
+                >
+                  <span className="flex flex-col items-start gap-0.5">
+                    <span className="text-[0.6rem] font-black uppercase tracking-wider opacity-80">
+                      {action.direction === "forward" ? "Forward" : "Turn around"}
+                    </span>
+                    <span>{action.direction === "forward" ? "Go forward" : "Move backward"}</span>
+                    {names ? <span className="text-[0.68rem] font-bold opacity-80">Next: {names}</span> : null}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      );
+    } else {
+      headline = `${active.name} is choosing a direction`;
+      body = (
+        <p className="flex items-center gap-2 text-sm font-semibold text-ink-soft">
+          Picking a heading
+          <span className="thinking-dots inline-flex items-center text-ink" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+          </span>
+        </p>
+      );
+    }
   } else if (view.phase === "awaitRoll") {
     if (human) {
       headline = `${active.name}, it's your turn`;
@@ -175,19 +239,19 @@ export function ActionBanner({ view, isAnimating, animatingSeat, onAction, busy,
             Pick a path:
           </p>
           <div className="flex flex-wrap gap-2">
-            {currentTile.exits.map((exit, index) => (
+            {exitActions.map((action, index) => (
               <button
-                key={exit}
+                key={action.exit}
                 type="button"
                 className={`ink-button ${index === 0 ? "btn-harbor" : "btn-secondary"} text-left`}
-                onClick={() => onAction({ type: "chooseExit", seat: active.seat, exit })}
+                onClick={() => onAction(action)}
                 disabled={busy || isAnimating}
               >
                 <span className="flex flex-col items-start gap-0.5">
                   <span className="text-[0.6rem] font-black uppercase tracking-wider opacity-80">
                     Exit {index + 1} · Go to
                   </span>
-                  <span>{describeTile(view, exit)}</span>
+                  <span>{describeTile(view, action.exit)}</span>
                 </span>
               </button>
             ))}

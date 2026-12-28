@@ -25,6 +25,7 @@ import {
   getBankTile,
   getPlayer,
   maxShopInvestment,
+  movementExits,
   ownedShopTiles,
   requireTile,
   shopInvestmentRoom,
@@ -127,10 +128,14 @@ export function finishTurn(draft: GameState): void {
   if (next === anchor) draft.round += 1;
   draft.activeSeat = next;
   draft.pending = null;
-  draft.phase = "awaitRoll";
   draft.turnInvestmentUsed = 0;
   const nextPlayer = getPlayer(draft, next);
+  // Resting and temporary card modifiers last until the owner's next turn starts.
   nextPlayer.resting = false;
+  nextPlayer.shopFeePercent = 0;
+  nextPlayer.shopFeeFlat = 0;
+  nextPlayer.commissionPercent = 0;
+  draft.phase = nextPlayer.directionChoice ? "awaitDirection" : "awaitRoll";
   logTurnStart(draft);
 }
 
@@ -164,6 +169,21 @@ export function settleFeePayment(
     const ownerGain = gainCash(owner, fee);
     if (ownerGain > 0) {
       changes.push({ seat: ownerSeat, label: `Fee for ${shopName}`, amount: ownerGain });
+    }
+    // Commission cards: the Bank pays a percent of the fee to each other player who holds one.
+    for (const receiver of draft.players) {
+      if (receiver.seat === payerSeat || receiver.bankrupt) continue;
+      const percent = receiver.commissionPercent ?? 0;
+      if (percent <= 0) continue;
+      const commission = Math.floor((fee * percent) / 100);
+      if (commission <= 0) continue;
+      const commissionGain = gainCash(receiver, commission);
+      if (commissionGain > 0) {
+        changes.push({ seat: receiver.seat, label: `Commission (${percent}%) · ${shopName}`, amount: commissionGain });
+      }
+      lines.push(
+        `${receiver.name} receives a ${percent}% commission of ${commission} G from the Bank (fees other players pay).`,
+      );
     }
   }
 
@@ -437,6 +457,10 @@ export function bankruptPlayer(draft: GameState, seat: number, origin: DebtOrigi
   player.suits = [];
   player.suitYourself = 0;
   player.forcedRoll = null;
+  player.directionChoice = false;
+  player.shopFeePercent = 0;
+  player.shopFeeFlat = 0;
+  player.commissionPercent = 0;
 
   let shopsCleared = 0;
   for (const tile of draft.board.tiles) {
@@ -496,6 +520,8 @@ function suitLabel(suit: Suit): string {
 /** Bank resolution: promote first, then check for a win, then open stock trading. */
 export function resolveBankArrival(draft: GameState, seat: number, via: "pass" | "land" | "card"): void {
   const player = getPlayer(draft, seat);
+  // Landing on the Bank or arriving by warp lets the player pick a direction next turn. Passing does not.
+  if (via === "land" || via === "card") player.directionChoice = true;
 
   const wildBefore = player.suitYourself ?? 0;
   const missingSuits = Math.max(0, SUIT_ORDER.length - player.suits.length);
@@ -554,6 +580,7 @@ export function resolveBankArrival(draft: GameState, seat: number, via: "pass" |
       lines: [
         `Current net worth: ${worth} G. Target: ${draft.setup.targetNetWorth} G.`,
         `Choose one district and buy 1–${GAME_RULES.stocks.maxSharesPerPurchase} shares, or press Done.`,
+        ...(via !== "pass" ? [`${player.name} may choose direction on their next turn.`] : []),
       ],
     },
   );
@@ -1673,8 +1700,83 @@ export function resolveVentureCard(draft: GameState, card: VentureCard, choice: 
       const tile = requireTile(draft.board, choice);
       player.position = tile.id;
       if (draft.movement) draft.movement.path.push(tile.id);
-      logEntry(draft, "venture", `“${card.title}”: ${player.name} zooms to ${describeTile(draft, tile.id)}.`);
+      player.directionChoice = true;
+      logEntry(draft, "venture", `“${card.title}”: ${player.name} zooms to ${describeTile(draft, tile.id)}.`, {
+        lines:
+          tile.type === "bank" ? [] : [`${player.name} may choose direction on their next turn.`],
+      });
       resolveLanding(draft, tile);
+      return;
+    }
+    case "choose-direction": {
+      const targets = effect.allPlayers ? draft.players.filter((candidate) => !candidate.bankrupt) : [player];
+      for (const target of targets) target.directionChoice = true;
+      logEntry(
+        draft,
+        "venture",
+        effect.allPlayers
+          ? `“${card.title}”: every player may choose direction on their next turn.`
+          : `“${card.title}”: ${player.name} may choose direction on their next turn.`,
+        effect.allPlayers
+          ? { lines: [`Players who choose direction: ${targets.map((target) => target.name).join(", ")}.`] }
+          : {},
+      );
+      finishTurn(draft);
+      return;
+    }
+    case "adjust-fees": {
+      const targets = effect.scope === "all" ? draft.players.filter((candidate) => !candidate.bankrupt) : [player];
+      for (const target of targets) {
+        target.shopFeePercent = effect.percent;
+        target.shopFeeFlat = 0;
+      }
+      const change = effect.percent > 0 ? `${effect.percent}% more` : `${Math.abs(effect.percent)}% less`;
+      const until = effect.scope === "all" ? "until each owner's next turn" : "until your next turn";
+      logEntry(
+        draft,
+        "venture",
+        `“${card.title}”: ${effect.scope === "all" ? "all shops" : "all of your shops"} charge ${change} ${until}.`,
+        { lines: effect.rollAgain ? ["Roll the die and move again after this card."] : [] },
+      );
+      if (effect.rollAgain) rollAgainForCard(draft, card, player);
+      else finishTurn(draft);
+      return;
+    }
+    case "flat-fees": {
+      for (const target of draft.players) {
+        if (target.bankrupt) continue;
+        target.shopFeeFlat = effect.fee;
+        target.shopFeePercent = 0;
+      }
+      logEntry(
+        draft,
+        "venture",
+        `“${card.title}”: every shop charges a flat ${effect.fee} G until each owner's next turn.`,
+        { lines: effect.rollAgain ? ["Roll the die and move again after this card."] : [] },
+      );
+      if (effect.rollAgain) rollAgainForCard(draft, card, player);
+      else finishTurn(draft);
+      return;
+    }
+    case "close-all-shops": {
+      for (const target of draft.players) {
+        if (!target.bankrupt) target.resting = true;
+      }
+      logEntry(draft, "venture", `“${card.title}”: all shops close until each owner's next turn.`, {
+        lines: effect.rollAgain ? ["Roll the die and move again after this card."] : [],
+      });
+      if (effect.rollAgain) rollAgainForCard(draft, card, player);
+      else finishTurn(draft);
+      return;
+    }
+    case "gain-commission": {
+      player.commissionPercent = effect.percent;
+      logEntry(
+        draft,
+        "venture",
+        `“${card.title}”: ${player.name} earns a ${effect.percent}% commission from the Bank on fees other players pay until the start of their own next turn.`,
+      );
+      finishTurn(draft);
       return;
     }
     case "close-shops-by-roll": {
@@ -1725,7 +1827,11 @@ export function resolveVentureCard(draft: GameState, card: VentureCard, choice: 
     }
     case "warp-others-here": {
       const others = solventSeats(draft).filter((other) => other !== seat);
-      for (const otherSeat of others) getPlayer(draft, otherSeat).position = player.position;
+      for (const otherSeat of others) {
+        const other = getPlayer(draft, otherSeat);
+        other.position = player.position;
+        other.directionChoice = true;
+      }
       logEntry(
         draft,
         "venture",
@@ -1733,7 +1839,7 @@ export function resolveVentureCard(draft: GameState, card: VentureCard, choice: 
         {
           lines: [
             others.length > 0
-              ? `${others.map((other) => getPlayer(draft, other).name).join(", ")} moved to ${player.name}'s tile. Their landing is not resolved.`
+              ? `${others.map((other) => getPlayer(draft, other).name).join(", ")} moved to ${player.name}'s tile. Their landing is not resolved. Each moved player may choose direction next turn.`
               : "No other players are active.",
           ],
         },
@@ -1889,10 +1995,14 @@ function resolveLanding(draft: GameState, tile: BoardTile): void {
       const target = requireTile(draft.board, tile.warpTo);
       player.position = target.id;
       if (draft.movement) draft.movement.path.push(target.id);
+      player.directionChoice = true;
       logEntry(
         draft,
         "move",
         `${player.name} lands on the Warp tile and is carried to ${describeTile(draft, target.id)}.`,
+        {
+          lines: target.type === "bank" ? [] : [`${player.name} may choose direction on their next turn.`],
+        },
       );
       resolveLanding(draft, target);
       return;
@@ -1987,15 +2097,20 @@ export function runMovement(draft: GameState, forcedExit?: string): void {
   while (draft.phase === "moving" && draft.movement && draft.movement.stepsRemaining > 0) {
     const player = getPlayer(draft, draft.activeSeat);
     const tile = requireTile(draft.board, player.position);
+    const direction = draft.movement?.direction ?? "forward";
+    const exits = movementExits(draft.board, tile.id, direction);
     let exitId: string;
     if (forced !== undefined) {
       exitId = forced;
       forced = undefined;
-    } else if (tile.exits.length > 1) {
+    } else if (exits.length > 1) {
       draft.phase = "awaitExit";
       return;
     } else {
-      exitId = tile.exits[0] as string;
+      const otherDirection = direction === "forward" ? "backward" : "forward";
+      const exit = exits[0] ?? movementExits(draft.board, tile.id, otherDirection)[0];
+      if (!exit) throw new Error(`Tile ${tile.id} has no exit in either direction`);
+      exitId = exit;
     }
     takeStep(draft, exitId);
   }
@@ -2017,10 +2132,17 @@ export function startMoveWithRoll(
     stepsTotal: roll,
     stepsRemaining: roll,
     path: [player.position],
+    direction: player.heading ?? "forward",
     landingDiscount,
   };
   logEntry(draft, "move", moveLabel ?? `${player.name} rolls a ${roll}.`);
   runMovement(draft);
+}
+
+/** Extra-move cards with rollAgain roll once, then start a new move in the player's heading. */
+function rollAgainForCard(draft: GameState, card: VentureCard, player: PlayerState): void {
+  const roll = rollDie(draft);
+  startMoveWithRoll(draft, roll, `${player.name} rolls a ${roll} and moves again (“${card.title}”).`);
 }
 
 /** Remaining helper used by tests that need a deterministic die result. */

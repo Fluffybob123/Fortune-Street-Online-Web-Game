@@ -608,6 +608,10 @@ function RivalShopDialog({
   const ownerDef = getSeatDefinition(owner.seat);
   const ownership = districtOwnership(view, district.id, owner.seat);
   const totalShops = countDistrictShops(view, district.id);
+  const commissioners = view.players.filter(
+    (candidate) =>
+      candidate.seat !== player.seat && !candidate.bankrupt && (candidate.commissionPercent ?? 0) > 0,
+  );
 
   return (
     <Modal labelledBy={titleId} panelClassName="max-w-xl overflow-hidden">
@@ -660,6 +664,18 @@ function RivalShopDialog({
                 ? `The Bank pays a ${formatGold(dividendPool)} dividend (${settlement.dividendPercent}% of the fee) to ${district.name} shareholders. Your own dividend is ${formatGold(settlement.payerDividend)}, so your net cost is ${formatGold(settlement.payerNetCost)}.`
                 : `No dividend is paid.`}
             </p>
+            {commissioners.length > 0 && fee > 0 ? (
+              <p className="mt-2 rounded-lg border border-plum/30 bg-[#f0e7fa] px-2 py-1.5 text-[0.7rem] font-bold leading-snug text-plum">
+                Commission from the Bank:{" "}
+                {commissioners
+                  .map(
+                    (candidate) =>
+                      `${candidate.name} ${candidate.commissionPercent}% (+${formatGold(Math.floor((fee * (candidate.commissionPercent ?? 0)) / 100))})`,
+                  )
+                  .join(" · ")}
+                . The payer still pays the full fee.
+              </p>
+            ) : null}
             {split.length > 0 ? (
               <ul className="mt-2 space-y-1 border-t border-dashed border-ink/20 pt-2">
                 {split.map((share) => {
@@ -1762,6 +1778,37 @@ function VentureDialog({
         );
       }
       break;
+    case "choose-direction":
+      infoLines.push(
+        effect.allPlayers
+          ? "Every player may choose which direction to move on their next turn."
+          : "You may choose which direction to move on your next turn.",
+      );
+      break;
+    case "adjust-fees": {
+      const change = effect.percent > 0 ? `${effect.percent}% more` : `${Math.abs(effect.percent)}% less`;
+      infoLines.push(
+        effect.scope === "all"
+          ? `All shops charge ${change} until each owner's next turn.${effect.rollAgain ? " Roll the die and move again." : ""}`
+          : `All of your shops charge ${change} until your next turn.`,
+      );
+      break;
+    }
+    case "flat-fees":
+      infoLines.push(
+        `Every shop charges a flat ${formatGold(effect.fee)} until each owner's next turn.${effect.rollAgain ? " Roll the die and move again." : ""}`,
+      );
+      break;
+    case "close-all-shops":
+      infoLines.push(
+        `All shops close until each owner's next turn.${effect.rollAgain ? " Roll the die and move again." : ""}`,
+      );
+      break;
+    case "gain-commission":
+      infoLines.push(
+        `You earn a ${effect.percent}% commission from the Bank on fees other players pay until your next turn.`,
+      );
+      break;
     case "close-shops-by-roll":
       infoLines.push("Odd roll: your own shops close. Even roll: all other shops close.");
       break;
@@ -1769,7 +1816,9 @@ function VentureDialog({
       infoLines.push(<>Every other player must roll {effect.value} on their next turn.</>);
       break;
     case "warp-others-here":
-      infoLines.push("Every other player moves to your tile. Their landing is not resolved.");
+      infoLines.push(
+        "Every other player moves to your tile. Their landing is not resolved. Each moved player may choose direction next turn.",
+      );
       break;
     default:
       break;

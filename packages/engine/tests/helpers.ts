@@ -60,7 +60,16 @@ export function asActive(state: GameState, seat: number): GameState {
   draft.pending = null;
   draft.movement = null;
   draft.turnInvestmentUsed = 0;
+  clearDirectionChoices(draft);
   return draft;
+}
+
+/** Test setup: no player is waiting to choose a direction, and everyone faces forward. */
+function clearDirectionChoices(draft: GameState): void {
+  for (const player of draft.players) {
+    player.directionChoice = false;
+    player.heading = "forward";
+  }
 }
 
 /** Rolls using the state's seeded RNG and returns the new state plus the rolled number. */
@@ -91,6 +100,7 @@ export function moveFrom(
   draft.pending = null;
   draft.turnInvestmentUsed = 0;
   draft.movement = null;
+  clearDirectionChoices(draft);
   startMoveWithRoll(draft, roll);
   return draft;
 }
@@ -111,5 +121,6 @@ export function atTile(
   draft.pending = null;
   draft.movement = null;
   draft.turnInvestmentUsed = 0;
+  clearDirectionChoices(draft);
   return draft;
 }

@@ -206,6 +206,24 @@ const WarpEffectSchema = z
     fee: int.min(0).optional(),
   })
   .strict();
+const ChooseDirectionEffectSchema = z
+  .object({ type: z.literal("choose-direction"), allPlayers: z.boolean().optional() })
+  .strict();
+const AdjustFeesEffectSchema = z
+  .object({
+    type: z.literal("adjust-fees"),
+    scope: z.enum(["yours", "all"]),
+    percent: int.refine((value) => value !== 0 && value >= -99 && value <= 100, "percent must be non-zero and within 100"),
+    rollAgain: z.boolean().optional(),
+  })
+  .strict();
+const FlatFeesEffectSchema = z
+  .object({ type: z.literal("flat-fees"), fee: positiveInt, rollAgain: z.boolean().optional() })
+  .strict();
+const CloseAllShopsEffectSchema = z
+  .object({ type: z.literal("close-all-shops"), rollAgain: z.boolean().optional() })
+  .strict();
+const GainCommissionEffectSchema = z.object({ type: z.literal("gain-commission"), percent: percentInt }).strict();
 const CloseShopsByRollEffectSchema = z.object({ type: z.literal("close-shops-by-roll") }).strict();
 const ForceOthersRollEffectSchema = z
   .object({ type: z.literal("force-others-roll"), value: z.union([z.literal(1), z.literal(7)]) })
@@ -243,6 +261,11 @@ export const VentureEffectSchema = z.discriminatedUnion("type", [
   SellStockOfferEffectSchema,
   ExtraMoveEffectSchema,
   WarpEffectSchema,
+  ChooseDirectionEffectSchema,
+  AdjustFeesEffectSchema,
+  FlatFeesEffectSchema,
+  CloseAllShopsEffectSchema,
+  GainCommissionEffectSchema,
   CloseShopsByRollEffectSchema,
   ForceOthersRollEffectSchema,
   WarpOthersHereEffectSchema,

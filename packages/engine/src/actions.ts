@@ -26,6 +26,7 @@ import {
   getPlayer,
   maxBuyableShares,
   maxShopInvestment,
+  movementExits,
   ownedShopTiles,
   requireTile,
   sharesMarketValueAll,
@@ -54,6 +55,16 @@ export function getLegalActions(state: GameState | PublicGameView, seat: number)
   if (!player || player.bankrupt) return [];
 
   switch (state.phase) {
+    case "awaitDirection": {
+      const actions: GameAction[] = [];
+      if (movementExits(state.board, player.position, "forward").length > 0) {
+        actions.push({ type: "chooseDirection", seat, direction: "forward" });
+      }
+      if (movementExits(state.board, player.position, "backward").length > 0) {
+        actions.push({ type: "chooseDirection", seat, direction: "backward" });
+      }
+      return actions;
+    }
     case "awaitRoll": {
       const actions: GameAction[] = [{ type: "roll", seat }];
       for (const district of state.board.districts) {
@@ -67,7 +78,12 @@ export function getLegalActions(state: GameState | PublicGameView, seat: number)
     case "awaitExit": {
       const tile = findTile(state.board, player.position);
       if (!tile) return [];
-      return tile.exits.map((exit) => ({ type: "chooseExit", seat, exit }));
+      const direction = state.movement?.direction ?? "forward";
+      return movementExits(state.board, tile.id, direction).map((exit) => ({
+        type: "chooseExit",
+        seat,
+        exit,
+      }));
     }
     case "shopOffer": {
       if (!pending || pending.type !== "shopOffer") return [];
@@ -178,11 +194,19 @@ export function getDefaultAction(state: GameState | PublicGameView, seat: number
   if (!player || player.bankrupt) return null;
 
   switch (state.phase) {
+    case "awaitDirection": {
+      const forward = movementExits(state.board, player.position, "forward");
+      if (forward.length > 0) return { type: "chooseDirection", seat, direction: "forward" };
+      const backward = movementExits(state.board, player.position, "backward");
+      return backward.length > 0 ? { type: "chooseDirection", seat, direction: "backward" } : null;
+    }
     case "awaitRoll":
       return { type: "roll", seat };
     case "awaitExit": {
       const tile = findTile(state.board, player.position);
-      const firstExit = tile?.exits[0];
+      if (!tile) return null;
+      const direction = state.movement?.direction ?? "forward";
+      const firstExit = movementExits(state.board, tile.id, direction)[0];
       return firstExit ? { type: "chooseExit", seat, exit: firstExit } : null;
     }
     case "shopOffer":
@@ -308,13 +332,24 @@ function validateActionShape(state: GameState, action: GameAction): ActionResult
   const player = getPlayer(state, state.activeSeat);
 
   switch (action.type) {
+    case "chooseDirection": {
+      if (state.phase !== "awaitDirection") return wrongPhase(state, action);
+      if (action.direction !== "forward" && action.direction !== "backward") {
+        return fail("INVALID_CHOICE", "Direction must be forward or backward.");
+      }
+      if (movementExits(state.board, player.position, action.direction).length === 0) {
+        return fail("INVALID_CHOICE", `There is no path ${action.direction} from this tile.`);
+      }
+      return { ok: true };
+    }
     case "roll":
       return state.phase === "awaitRoll" ? { ok: true } : wrongPhase(state, action);
     case "chooseExit": {
       if (state.phase !== "awaitExit") return wrongPhase(state, action);
       const tile = findTile(state.board, player.position);
       if (!tile) return fail("UNKNOWN_TILE", "Active player is not on a valid tile.");
-      if (typeof action.exit !== "string" || !tile.exits.includes(action.exit)) {
+      const direction = state.movement?.direction ?? "forward";
+      if (typeof action.exit !== "string" || !movementExits(state.board, tile.id, direction).includes(action.exit)) {
         return fail("INVALID_EXIT", `"${String(action.exit)}" is not an exit of the current tile.`);
       }
       return { ok: true };
@@ -465,6 +500,19 @@ function applyValidatedAction(draft: GameState, action: GameAction): ActionResul
   const player = getPlayer(draft, seat);
 
   switch (action.type) {
+    case "chooseDirection": {
+      player.heading = action.direction;
+      player.directionChoice = false;
+      draft.phase = "awaitRoll";
+      logEntry(
+        draft,
+        "turn",
+        action.direction === "backward"
+          ? `${player.name} chooses to turn around and move backward this turn.`
+          : `${player.name} chooses to move forward this turn.`,
+      );
+      return { ok: true };
+    }
     case "roll": {
       const forced = player.forcedRoll;
       let roll: number;

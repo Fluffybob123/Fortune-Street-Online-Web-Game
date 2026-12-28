@@ -9,6 +9,7 @@ import {
   calculateStockPriceWithPercent,
   findTile,
   getPlayer,
+  movementExits,
   ownedShopTiles,
   requireTile,
   shopInvestmentRoom,
@@ -61,6 +62,12 @@ function chooseAction(
   legal: GameAction[],
 ): GameAction | null {
   switch (view.phase) {
+    case "awaitDirection":
+      return (
+        legal.find((action) => action.type === "chooseDirection" && action.direction === "forward") ??
+        legal[0] ??
+        null
+      );
     case "awaitRoll":
       return legal.find((action) => action.type === "roll") ?? null;
     case "awaitExit":
@@ -108,12 +115,13 @@ function chooseExit(
   const movement = view.movement;
   if (!movement) return exitActions[0] ?? null;
   const stepsRemaining = movement.stepsRemaining;
+  const direction = movement.direction ?? "forward";
   const policy: "all" | "first" = difficulty === "hard" ? "all" : "first";
 
   let bestAction = exitActions[0] as GameAction;
   let bestScore = Number.NEGATIVE_INFINITY;
   for (const action of exitActions) {
-    const outcomes = outcomesAfterExit(view, seat, action.exit, stepsRemaining, policy);
+    const outcomes = outcomesAfterExit(view, seat, action.exit, stepsRemaining, policy, direction);
     if (outcomes.length === 0) continue;
     const score =
       difficulty === "hard"
@@ -137,6 +145,7 @@ function outcomesAfterExit(
   exitId: string,
   stepsRemaining: number,
   policy: "all" | "first",
+  direction: "forward" | "backward",
 ): PathOutcome[] {
   const player = getPlayer(view, seat);
   const ctx = initialContext(player);
@@ -146,7 +155,7 @@ function outcomesAfterExit(
     return [{ finalTileId: landingTileId(view, exitId), context: ctx }];
   }
   const passed = applyPassingEffect(view, seat, ctx, exitTile);
-  return exploreFrom(view, seat, exitId, remainingAfter, passed, policy);
+  return exploreFrom(view, seat, exitId, remainingAfter, passed, policy, direction);
 }
 
 function exploreFrom(
@@ -156,9 +165,10 @@ function exploreFrom(
   stepsLeft: number,
   ctx: SimContext,
   policy: "all" | "first",
+  direction: "forward" | "backward",
 ): PathOutcome[] {
-  const atTile = requireTile(view.board, atTileId);
-  const exits = policy === "all" ? atTile.exits : [atTile.exits[0] as string];
+  const available = movementExits(view.board, atTileId, direction);
+  const exits = policy === "all" ? available : available.slice(0, 1);
   const outcomes: PathOutcome[] = [];
   for (const exitId of exits) {
     const nextLeft = stepsLeft - 1;
@@ -167,7 +177,7 @@ function exploreFrom(
       outcomes.push({ finalTileId: landingTileId(view, exitId), context: ctx });
     } else {
       const nextCtx = applyPassingEffect(view, seat, ctx, nextTile);
-      outcomes.push(...exploreFrom(view, seat, exitId, nextLeft, nextCtx, policy));
+      outcomes.push(...exploreFrom(view, seat, exitId, nextLeft, nextCtx, policy, direction));
     }
   }
   return outcomes;

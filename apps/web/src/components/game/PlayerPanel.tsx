@@ -45,6 +45,9 @@ export function PlayerPanel({ view, player }: PlayerPanelProps) {
   const isWinner = view.phase === "gameOver" && view.winnerSeat === player.seat;
   const netWorth = calculateNetWorth(view, player.seat);
   const target = view.setup.targetNetWorth;
+  const shopFeePercent = player.shopFeePercent ?? 0;
+  const shopFeeFlat = player.shopFeeFlat ?? 0;
+  const commissionPercent = player.commissionPercent ?? 0;
   const rawProgress = player.bankrupt ? 0 : (netWorth / target) * 100;
   const progress = Math.max(0, Math.min(100, rawProgress));
   const progressLabel = Math.floor(Math.max(0, rawProgress));
@@ -193,6 +196,42 @@ export function PlayerPanel({ view, player }: PlayerPanelProps) {
           );
         })}
       </div>
+
+      {player.directionChoice || shopFeePercent !== 0 || shopFeeFlat > 0 || commissionPercent > 0 ? (
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          {player.directionChoice ? (
+            <span
+              className="rounded-full border border-harbor/50 bg-sky/70 px-2 py-0.5 text-[0.62rem] font-extrabold text-[#21456b]"
+              title="Pick forward or backward before rolling on your next turn"
+            >
+              Direction choice ready
+            </span>
+          ) : null}
+          {shopFeeFlat > 0 ? (
+            <span
+              className="rounded-full border border-marigold/70 bg-[#fbe8bd] px-2 py-0.5 text-[0.62rem] font-extrabold text-[#6b450d]"
+              title="Your shops charge this flat fee until your next turn"
+            >
+              Shop fees flat {formatGold(shopFeeFlat)} until your next turn
+            </span>
+          ) : shopFeePercent !== 0 ? (
+            <span
+              className="rounded-full border border-marigold/70 bg-[#fbe8bd] px-2 py-0.5 text-[0.62rem] font-extrabold text-[#6b450d]"
+              title="Your shops charge this adjusted fee until your next turn"
+            >
+              Shop fees {shopFeePercent > 0 ? `+${shopFeePercent}%` : `−${Math.abs(shopFeePercent)}%`} until your next turn
+            </span>
+          ) : null}
+          {commissionPercent > 0 ? (
+            <span
+              className="rounded-full border border-plum/50 bg-[#f0e7fa] px-2 py-0.5 text-[0.62rem] font-extrabold text-plum"
+              title="The Bank pays you this percent of fees other players pay, until your next turn"
+            >
+              Commission {commissionPercent}% until your next turn
+            </span>
+          ) : null}
+        </div>
+      ) : null}
 
       {player.resting ? (
         <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-[#8a5b14] bg-[#fbe8bd] px-2 py-0.5 text-[0.64rem] font-extrabold text-[#6b450d]">

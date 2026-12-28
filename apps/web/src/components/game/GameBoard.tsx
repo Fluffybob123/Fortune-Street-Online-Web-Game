@@ -5,6 +5,7 @@ import {
   calculateShopFee,
   describeTile,
   findTile,
+  movementExits,
   shopLevel,
   tileDisplayName,
   type BoardTile,
@@ -68,7 +69,10 @@ export function GameBoard({
   const branchTileId =
     view.phase === "awaitExit" && !isAnimating ? view.players[view.activeSeat]?.position : undefined;
   const branchTile = branchTileId ? findTile(view.board, branchTileId) : undefined;
-  const exitChoices = branchTile && humanTurn ? branchTile.exits : [];
+  const exitChoices =
+    branchTile && humanTurn
+      ? movementExits(view.board, branchTile.id, view.movement?.direction ?? "forward")
+      : [];
 
   const districtById = new Map(view.board.districts.map((district) => [district.id, district]));
   const tileById = new Map(view.board.tiles.map((tile) => [tile.id, tile]));

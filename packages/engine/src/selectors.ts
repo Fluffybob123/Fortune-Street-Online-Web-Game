@@ -4,7 +4,7 @@ import {
   type BoardShop,
   type BoardTile,
 } from "@fortune-avenue/shared";
-import type { GameState, PlayerState, PublicGameView } from "./types";
+import type { GameState, PlayerState, PublicGameView, TravelDirection } from "./types";
 
 export type GameData = GameState | PublicGameView;
 export type BoardLookup = Pick<GameData, "board" | "shopStates" | "districts" | "players">;
@@ -21,6 +21,16 @@ export function requireTile(board: BoardMap, tileId: string): BoardTile {
 
 export function findDistrict(board: BoardMap, districtId: string) {
   return board.districts.find((district) => district.id === districtId);
+}
+
+/** Exits from a tile for a travel direction. Forward uses tile exits; backward follows incoming exits. */
+export function movementExits(board: BoardMap, tileId: string, direction: TravelDirection = "forward"): string[] {
+  if (direction === "forward") return findTile(board, tileId)?.exits ?? [];
+  const incoming: string[] = [];
+  for (const tile of board.tiles) {
+    if (tile.exits.includes(tileId)) incoming.push(tile.id);
+  }
+  return incoming;
 }
 
 export function getBankTile(board: BoardMap): BoardTile {
@@ -211,13 +221,27 @@ export function calculateFeeAmount(
   return Math.floor(numerator / denominator);
 }
 
-/** Fee of a shop at its current owner and investment. Returns 0 for unowned shops. */
-export function calculateShopFee(data: Pick<GameData, "board" | "shopStates">, tileId: string): number {
+/**
+ * Fee of a shop at its current owner and investment. Returns 0 for unowned shops.
+ * Temporary owner modifiers apply after the normal formula: a flat fee replaces it,
+ * otherwise the percent change is applied and rounded down (Wii integer truncation).
+ */
+export function calculateShopFee(
+  data: Pick<GameData, "board" | "shopStates" | "players">,
+  tileId: string,
+): number {
   const tile = findTile(data.board, tileId);
   const state = data.shopStates[tileId];
   if (!tile?.shop || !tile?.districtId || !state || state.owner === null) return 0;
   const { totalShops, ownedShops } = districtOwnership(data, tile.districtId, state.owner);
-  return calculateFeeAmount(tile.shop, state.invested, totalShops, ownedShops);
+  const baseFee = calculateFeeAmount(tile.shop, state.invested, totalShops, ownedShops);
+  const owner = data.players[state.owner];
+  if (!owner) return baseFee;
+  const flat = owner.shopFeeFlat ?? 0;
+  if (flat > 0) return flat;
+  const percent = owner.shopFeePercent ?? 0;
+  if (percent === 0) return baseFee;
+  return Math.max(0, Math.floor((baseFee * (100 + percent)) / 100));
 }
 
 export function districtShopValueTotal(

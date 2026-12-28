@@ -4,8 +4,8 @@ import { VentureCardSchema, type VentureCard } from "./schemas";
  * Venture cards for the Standard rules deck. Every card is one of the 128 Fortune Street Wii
  * cards; titles and wording are original to Fortune Avenue. Text always states the exact
  * numbers used by the engine. Cards that need unimplemented systems (auctions, cameos,
- * arcades, direction choice, shop-price changes, player transfers) are left out, so this is
- * a 92-card subset of the Wii deck.
+ * arcades, player transfers, swaps, random warps) are left out, so this is a 103-card
+ * subset of the Wii deck.
  */
 export const VENTURE_CARDS: readonly VentureCard[] = [
   {
@@ -559,6 +559,72 @@ export const VENTURE_CARDS: readonly VentureCard[] = [
     title: "Bank Capital 400",
     text: "You may choose one of your shops and invest up to 400 G of the Bank's money in it.",
     effect: { type: "invest-capital", fee: 0, bankFunded: true, cap: 400 },
+  },
+  {
+    id: "turning-point",
+    title: "Turning Point",
+    text: "Choose which direction to move on your next turn.",
+    effect: { type: "choose-direction" },
+  },
+  {
+    id: "shared-turning-point",
+    title: "Shared Turning Point",
+    text: "Every player chooses which direction to move on their next turn.",
+    effect: { type: "choose-direction", allPlayers: true },
+  },
+  {
+    id: "price-hike-rush",
+    title: "Price Hike Rush",
+    text: "All shops charge 30% more until each owner's next turn. Roll the die again and move.",
+    effect: { type: "adjust-fees", scope: "all", percent: 30, rollAgain: true },
+  },
+  {
+    id: "half-price-rush",
+    title: "Half-Price Rush",
+    text: "All shops charge 50% less until each owner's next turn. Roll the die again and move.",
+    effect: { type: "adjust-fees", scope: "all", percent: -50, rollAgain: true },
+  },
+  {
+    id: "price-hike",
+    title: "Price Hike",
+    text: "All of your shops charge 30% more until your next turn.",
+    effect: { type: "adjust-fees", scope: "yours", percent: 30 },
+  },
+  {
+    id: "half-price-sale",
+    title: "Half-Price Sale",
+    text: "All of your shops charge 50% less until your next turn.",
+    effect: { type: "adjust-fees", scope: "yours", percent: -50 },
+  },
+  {
+    id: "flat-rate-rush",
+    title: "Flat-Rate Rush",
+    text: "Every shop charges a flat 100 G until each owner's next turn. Roll the die again and move.",
+    effect: { type: "flat-fees", fee: 100, rollAgain: true },
+  },
+  {
+    id: "closed-for-day",
+    title: "Closed for the Day",
+    text: "All shops close until each owner's next turn. Roll the die again and move.",
+    effect: { type: "close-all-shops", rollAgain: true },
+  },
+  {
+    id: "big-commission",
+    title: "Big Commission",
+    text: "You earn a 50% commission from the Bank on fees other players pay until your next turn.",
+    effect: { type: "gain-commission", percent: 50 },
+  },
+  {
+    id: "huge-commission",
+    title: "Huge Commission",
+    text: "You earn a 75% commission from the Bank on fees other players pay until your next turn.",
+    effect: { type: "gain-commission", percent: 75 },
+  },
+  {
+    id: "market-hike",
+    title: "Market Hike",
+    text: "All shops charge 30% more until each owner's next turn.",
+    effect: { type: "adjust-fees", scope: "all", percent: 30 },
   },
 ] as const;
 

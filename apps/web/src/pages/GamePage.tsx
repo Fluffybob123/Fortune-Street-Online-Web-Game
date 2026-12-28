@@ -63,7 +63,7 @@ export function GamePage() {
   useLayoutEffect(() => {
     if (!view) return;
 
-    if (view.phase === "awaitRoll" || !view.movement) {
+    if (view.phase === "awaitRoll" || view.phase === "awaitDirection" || !view.movement) {
       const next = logicalPositions(view);
       lastAnimRef.current = {
         seq: view.movement?.seq ?? lastAnimRef.current.seq,

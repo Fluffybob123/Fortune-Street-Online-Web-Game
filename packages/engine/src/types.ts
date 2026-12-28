@@ -8,7 +8,10 @@ import type {
   Suit,
 } from "@fortune-avenue/shared";
 
+export type TravelDirection = "forward" | "backward";
+
 export type GamePhase =
+  | "awaitDirection"
   | "awaitRoll"
   | "moving"
   | "awaitExit"
@@ -55,6 +58,16 @@ export type PlayerState = {
   forcedRoll?: number | null;
   /** Suit Yourself cards. Each one replaces one missing suit at the Bank. Missing counts as 0. */
   suitYourself?: number;
+  /** Direction used on the next roll. Missing on old saves, which counts as forward. */
+  heading?: TravelDirection;
+  /** True when the player may pick a direction before their next roll. Missing counts as false. */
+  directionChoice?: boolean;
+  /** Temporary shop-fee percent change for this owner's shops (-50 = half price). Missing counts as 0. */
+  shopFeePercent?: number;
+  /** Temporary flat fee for this owner's shops. Positive values replace shopFeePercent. Missing counts as 0. */
+  shopFeeFlat?: number;
+  /** Percent commission this player earns from the Bank on fees other players pay. Missing counts as 0. */
+  commissionPercent?: number;
 };
 
 export type ResolvedSeat = {
@@ -111,6 +124,8 @@ export type MovementState = {
   stepsRemaining: number;
   /** Starting tile, every entered tile, and warp / card destinations in order. */
   path: string[];
+  /** Travel direction for this move. Missing on old saves, which counts as forward. */
+  direction?: TravelDirection;
   /** Discount on the next owned-shop landing during this move (cards 55 and 56). */
   landingDiscount?: "free" | "half" | null;
 };
@@ -262,6 +277,7 @@ export type GameError = {
 export type ActionResult = { ok: true; state: GameState } | { ok: false; error: GameError };
 
 export type GameAction =
+  | { type: "chooseDirection"; seat: number; direction: TravelDirection }
   | { type: "roll"; seat: number }
   | { type: "chooseExit"; seat: number; exit: string }
   | { type: "buyShop"; seat: number; tileId: string }

@@ -153,9 +153,9 @@ function card(id: string): VentureCard {
 }
 
 describe("venture card deck and 8 × 8 grid", () => {
-  it("deals 64 distinct cards from the 92-card Wii pool into a seeded grid", () => {
-    expect(VENTURE_CARDS).toHaveLength(92);
-    expect(new Set(VENTURE_CARD_IDS).size).toBe(92);
+  it("deals 64 distinct cards from the 103-card Wii pool into a seeded grid", () => {
+    expect(VENTURE_CARDS).toHaveLength(103);
+    expect(new Set(VENTURE_CARD_IDS).size).toBe(103);
     const first = newGame({ seed: 12345 });
     const second = newGame({ seed: 12345 });
     expect(first.secret.cardGrid).toHaveLength(64);
@@ -852,8 +852,11 @@ describe("venture card effects with exact numbers", () => {
     const moved = takeCardAction(party);
     expect(moved.players[1]!.position).toBe("hr-17");
     expect(moved.players[2]!.position).toBe("hr-17");
+    expect(moved.players[1]!.directionChoice).toBe(true);
+    expect(moved.players[2]!.directionChoice).toBe(true);
     expect(moved.activeSeat).toBe(1);
-    expect(moved.phase).toBe("awaitRoll");
+    // Seat 1 was warped by the card, so their next turn starts with a direction choice.
+    expect(moved.phase).toBe("awaitDirection");
   });
 });
 
@@ -875,7 +878,7 @@ describe("venture card API guards", () => {
 
   it("exposes no effect types outside the documented Standard card system", () => {
     const types = new Set(VENTURE_CARDS.map((entry) => entry.effect.type));
-    expect(types.size).toBe(33);
+    expect(types.size).toBe(38);
     expect(types.has(cardByType("roll-gain-or-lose-per-shop").effect.type)).toBe(true);
     expect(card("grand-buyout").effect).toEqual({ type: "buy-shop", target: "any", price: "x5" });
     expect(card("promotion-day").effect).toEqual({ type: "sudden-promotion" });

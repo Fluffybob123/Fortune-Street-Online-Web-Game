@@ -23,6 +23,8 @@ export function controllerLabel(controller: SeatController, difficulty: CpuDiffi
 
 export function phaseWaitingLabel(phase: string): string {
   switch (phase) {
+    case "awaitDirection":
+      return "is choosing a direction…";
     case "shopOffer":
       return "is looking at a shop…";
     case "ownShopInvest":

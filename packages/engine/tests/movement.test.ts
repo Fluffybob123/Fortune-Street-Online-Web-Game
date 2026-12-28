@@ -5,7 +5,7 @@ import {
   getDefaultAction,
   type Suit,
 } from "../src/index";
-import { act, asActive, atTile, clone, moveFrom, newGame } from "./helpers";
+import { act, actDefault, asActive, atTile, clone, moveFrom, newGame } from "./helpers";
 
 const ALL_SUITS: Suit[] = ["spade", "heart", "diamond", "club"];
 
@@ -29,13 +29,14 @@ describe("movement, passing effects, and landing effects", () => {
   it("handles a real seeded roll and then finishes the turn", () => {
     const game = newGame({ seed: 2025 });
     const seat = game.activeSeat;
-    const before = clone(game);
-    const rolled = act(game, { type: "roll", seat });
+    const ready = actDefault(game); // Pick a direction from the starting Bank first.
+    const before = clone(ready);
+    const rolled = act(ready, { type: "roll", seat });
     expect(rolled.movement?.seat).toBe(seat);
     expect(rolled.movement?.stepsTotal).toBeGreaterThanOrEqual(1);
     expect(rolled.movement?.stepsTotal).toBeLessThanOrEqual(6);
     expect(rolled.movement?.path.length).toBe((rolled.movement?.stepsTotal ?? 0) + 1);
-    expect(before).toEqual(game);
+    expect(before).toEqual(ready);
   });
 
   it("resolves passing suits without a card, and landing suits with a card", () => {

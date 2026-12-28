@@ -35,7 +35,7 @@ const TILE_NOTES: { type: (typeof TILE_TYPES)[number]; color: string; text: stri
   {
     type: "bank",
     color: "#f3cb6c",
-    text: "Promote first if you hold all four suits or enough Suit Yourself cards to fill the missing suits. Then the Bank checks your net worth for a win. If the game continues, a one-district stock purchase opens.",
+    text: "Promote first if you hold all four suits or enough Suit Yourself cards to fill the missing suits. Then the Bank checks your net worth for a win. If the game continues, a one-district stock purchase opens. Landing here or arriving by warp also lets you choose your direction on your next turn.",
   },
   {
     type: "shop",
@@ -65,7 +65,7 @@ const TILE_NOTES: { type: (typeof TILE_TYPES)[number]; color: string; text: stri
   {
     type: "warp",
     color: "#dccaf3",
-    text: "Move to the warp's destination and resolve that tile as a landing. A warp is never a final stop.",
+    text: "Move to the warp's destination and resolve that tile as a landing. A warp is never a final stop. Any warp lets you choose your direction on your next turn.",
   },
 ];
 
@@ -221,7 +221,7 @@ export function HowToPlayPage() {
               </li>
               <li>
                 <strong>Starting seat:</strong> turn order follows seat numbers in a circle. At the start of the game, the
-                seeded generator shuffles the 79-card venture deck, deals 64 cards into the 8 × 8 grid, and picks the
+                seeded generator shuffles the 103-card venture deck, deals 64 cards into the 8 × 8 grid, and picks the
                 starting seat. All players begin on the Bank
                 tile.
               </li>
@@ -244,16 +244,23 @@ export function HowToPlayPage() {
           <SectionCard id="turn" eyebrow="The round" title="A turn, step by step">
             <ol className="list-decimal space-y-2 pl-5">
               <li>
-                <strong>Sell stocks (optional).</strong> Before you roll, you may sell any number of shares from any
-                district you hold. Press <strong>Sell stocks</strong> next to the roll button, choose a quantity, then
-                press Done.
+                <strong>Choose a direction (when allowed).</strong> All players start on the Bank. After you land on the
+                Bank, arrive by warp, or draw a turning-point card, choose forward or backward before you roll. Otherwise
+                you keep your current heading. Forward follows the tile&apos;s exits; backward follows the path you came
+                from. At a backward branch, the incoming exits are your choices.
+              </li>
+              <li>
+                <strong>Sell stocks (optional).</strong> After choosing a direction and before you roll, you may sell any
+                number of shares from any district you hold. Press <strong>Sell stocks</strong> next to the roll button,
+                choose a quantity, then press Done.
               </li>
               <li>
                 <strong>Roll the die.</strong> Move that many steps, one tile per step.
               </li>
               <li>
-                <strong>Follow the exits.</strong> Most tiles have one exit. At a branch tile, the active player chooses
-                which exit to take. The token stops on every step; you do not skip over tiles.
+                <strong>Follow the exits.</strong> Forward moves follow the tile&apos;s exits; backward moves follow
+                incoming exits. At a branch tile, the active player chooses which exit to take. The token stops on every
+                step; you do not skip over tiles.
               </li>
               <li>
                 <strong>Resolve passing effects.</strong> When you move through a tile and still have steps left, two
@@ -267,7 +274,8 @@ export function HowToPlayPage() {
               <li>
                 <strong>Finish the turn.</strong> Most actions end your turn at once: buying or declining a shop,
                 investing or skipping, paying a rival fee, deciding on a buyout, finishing a stock purchase, picking and
-                resolving a venture card, and resting. Then play passes to the next solvent seat.
+                resolving a venture card, and resting. Then play passes to the next solvent seat. Resting status, temporary
+                fee changes, and commission cards clear when their owner&apos;s next turn begins.
               </li>
             </ol>
             <p className="rounded-xl border border-harbor/25 bg-sky/50 px-3.5 py-2.5 text-xs font-bold leading-relaxed text-[#21456b]">
@@ -305,7 +313,8 @@ export function HowToPlayPage() {
             </div>
             <p className="text-xs font-bold text-ink-soft">
               Branch tiles have two exits. When you must choose, the board highlights the branch and both exit tiles, and
-              the turn banner shows two buttons with the name of each destination.
+              the turn banner shows buttons with the name of each destination. Backward moves use incoming paths, so
+              their branch choices are the tiles that lead into the current tile.
             </p>
             <p className="text-xs font-bold text-ink-soft">
               Every shop tile shows a badge. Blue <strong>Buy</strong> is the price to buy an unowned shop. Red{" "}
@@ -396,6 +405,18 @@ export function HowToPlayPage() {
               <li>
                 <strong>Resting owner:</strong> if the owner is resting, the shop charges no fee and offers no buyout.
                 Your turn ends with no payment.
+              </li>
+              <li>
+                <strong>Temporary fee cards:</strong> some venture cards raise or lower every shop&apos;s fee by 30% or
+                50% for one round, or set every shop&apos;s fee to a flat 100 G. A percent change applies to the normal
+                fee and is rounded down; a flat fee replaces the formula. Each owner&apos;s change (or flat fee) lasts
+                until that owner&apos;s next turn starts. Resting still means no fee, and buyout cost does not change.
+              </li>
+              <li>
+                <strong>Commission cards:</strong> a holder earns a 50% or 75% commission from the Bank on fees other
+                players pay, rounded down, until the holder&apos;s next turn starts. The payer still pays the full fee,
+                the owner still receives it, and the Bank pays the commission on top. A player never earns commission on
+                their own fee, and a resting shop pays no commission.
               </li>
             </ul>
 
@@ -516,9 +537,11 @@ export function HowToPlayPage() {
 
           <SectionCard id="cards" eyebrow="The venture deck" title="Venture cards">
             <p>
-              The Standard venture deck has <strong>79 original cards</strong>. It includes all 23 Standard-only cards
-              from the Fortune Street Wii set (district growth and dips, extra stock cards, share tax, closing time, and
-              more). At the start of the game, the seeded generator shuffles the deck and deals{" "}
+              The venture deck has <strong>103 cards</strong> from the 128-card Fortune Street Wii set. It includes all
+              23 Standard-only cards from the Wii set (district growth and dips, extra stock cards, share tax, closing
+              time, and more). The other 25 Wii cards are left out because they need systems this game does not have yet
+              (auctions, cameos, arcades, player transfers, swaps, and random warps). At the start of the game, the
+              seeded generator shuffles the deck and deals{" "}
               <strong>{R.venture.cardsInGrid} distinct cards</strong> face down into an{" "}
               <strong>{R.venture.gridColumns} × {R.venture.gridRows} grid</strong>. Landing on a Venture tile or a Suit
               tile opens the grid so you can pick a panel; there is no top-card draw pile.
@@ -566,7 +589,8 @@ export function HowToPlayPage() {
                     ["Shares and dividends", "Receive 20 random shares, 5 shares in every district, or 10 shares of the most valuable district. Take 10% or 20% of your share value in cash."],
                     ["Share price shifts and offers", "A random district rises 10–30% or falls 10–20%; Chosen Rise picks a district for +20%. Buy shares in one district at 90%, 100%, or 110% of market price. Sell stocks at 20% or 35% above market price. A stock sale does not move the price."],
                     ["Extra moves and warps", "Roll again, repeat your roll, move 1–2 more squares, or roll 7–8. Two extra-roll cards make the next owned-shop landing free or half price. Zoom to the Bank for free or for 100 G, a shop, a Suit/Venture tile, any non-card tile for 100 G, or any tile."],
-                    ["Other players", "Odd/even roll closes your shops or all other shops. Force every other player's next roll to 1 or 7. Pull every other player to your tile."],
+                    ["Direction, fees, and commissions", "Choose which direction to move on your next turn (one player or every player). Raise or lower shop fees by 30% or 50% until each owner's next turn, set every shop fee to a flat 100 G, or close every shop until each owner's next turn; some cards also roll again and move. Earn a 50% or 75% commission from the Bank on fees other players pay until your next turn."],
+                    ["Other players", "Odd/even roll closes your shops or all other shops. Force every other player's next roll to 1 or 7. Pull every other player to your tile; each pulled player may choose direction next turn."],
                   ].map(([effect, detail]) => (
                     <tr key={effect} className="border-b border-ink/10 align-top last:border-b-0">
                       <th scope="row" className="w-48 py-2.5 pr-3 text-xs font-black">{effect}</th>
@@ -660,9 +684,11 @@ export function HowToPlayPage() {
                 or the generator state.
               </li>
               <li>
-                <strong>Roll &amp; exits:</strong> press <strong>Roll the die</strong> on your turn. Before rolling, press
-                <strong>Sell stocks</strong> if you want to sell shares. If you reach a branch, press an exit button in the
-                banner or click a highlighted exit tile on the board.
+                <strong>Direction, roll &amp; exits:</strong> when your turn starts with a direction choice (all first
+                turns, Bank landings, warps, and turning-point cards), press <strong>Go forward</strong> or{" "}
+                <strong>Move backward</strong> before rolling. Before rolling, press <strong>Sell stocks</strong> if you
+                want to sell shares. If you reach a branch, press an exit button in the banner or click a highlighted
+                exit tile on the board.
               </li>
               <li>
                 <strong>Dialogs:</strong> choices open in a dialog: shop offers, investment (slider, presets, Max, and a
@@ -673,7 +699,8 @@ export function HowToPlayPage() {
               </li>
               <li>
                 <strong>Panels:</strong> the player panels show cash, net worth progress, level, shops, suit slots, shares,
-                Suit Yourself count, and resting status. The district panel shows stock prices, average shop value,
+                Suit Yourself count, resting status, direction choice, temporary fee modifiers, and commission. The
+                district panel shows stock prices, average shop value,
                 venture card price shifts, trade price shifts, owners, and shareholders. The event log lists every action and money change. All three stay on the Game
                 screen.
               </li>
@@ -721,6 +748,12 @@ export function HowToPlayPage() {
                 <KeyValue label="Debt shop sale value">floor(value × {R.sale.numerator} ÷ {R.sale.denominator})</KeyValue>
                 <KeyValue label="Fee dividends">
                   {R.fee.dividendPerSharePercent}% per share · max {R.fee.maxDividendPercent}% · paid by the Bank
+                </KeyValue>
+                <KeyValue label="Temporary fee cards">
+                  +30% / −50% or flat 100 G until each owner&apos;s next turn
+                </KeyValue>
+                <KeyValue label="Commission cards">
+                  50% / 75% of fees other players pay, paid by the Bank until your next turn
                 </KeyValue>
                 <KeyValue label="Fee formula">
                   floor(baseFee × ownership multiplier × (base price + 2 × invested) ÷ base price)

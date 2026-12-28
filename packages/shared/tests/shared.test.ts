@@ -404,8 +404,8 @@ describe("shared catalogs, characters, cards, and constants", () => {
     expect(CHARACTER_CATALOG.hairStyles.some((entry) => entry.id === "tousled")).toBe(true);
   });
 
-  it("provides 92 valid Wii venture cards whose text matches their effects", () => {
-    expect(VENTURE_CARDS).toHaveLength(92);
+  it("provides 103 valid Wii venture cards whose text matches their effects", () => {
+    expect(VENTURE_CARDS).toHaveLength(103);
     expect(validateVentureCards()).toEqual([]);
     expect(new Set(VENTURE_CARDS.map((card) => card.id)).size).toBe(VENTURE_CARDS.length);
     expect(new Set(VENTURE_CARDS.map((card) => card.title)).size).toBe(VENTURE_CARDS.length);
@@ -439,7 +439,7 @@ describe("shared catalogs, characters, cards, and constants", () => {
     expect(standardOnly).toHaveLength(23);
     for (const id of standardOnly) expect(ids.has(id), id).toBe(true);
     const effectTypes = new Set(VENTURE_CARDS.map((card) => card.effect.type));
-    expect(effectTypes.size).toBe(33);
+    expect(effectTypes.size).toBe(38);
     for (const card of VENTURE_CARDS) {
       const effect = card.effect;
       switch (effect.type) {
@@ -544,6 +544,26 @@ describe("shared catalogs, characters, cards, and constants", () => {
           break;
         case "warp-others-here":
           expect(card.text).toContain("All other players move to your tile");
+          break;
+        case "choose-direction":
+          expect(card.text).toContain("direction");
+          if (effect.allPlayers) expect(card.text).toContain("Every player");
+          break;
+        case "adjust-fees":
+          expect(card.text).toContain(`${Math.abs(effect.percent)}%`);
+          expect(card.text).toMatch(effect.percent > 0 ? /more/ : /less/);
+          if (effect.rollAgain) expect(card.text).toContain("Roll the die again");
+          break;
+        case "flat-fees":
+          expect(card.text).toContain(`${effect.fee} G`);
+          if (effect.rollAgain) expect(card.text).toContain("Roll the die again");
+          break;
+        case "close-all-shops":
+          expect(card.text).toMatch(/shops close/);
+          if (effect.rollAgain) expect(card.text).toContain("Roll the die again");
+          break;
+        case "gain-commission":
+          expect(card.text).toContain(`${effect.percent}% commission`);
           break;
       }
     }

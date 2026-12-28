@@ -83,6 +83,11 @@ export function createGame(config: GameConfig, boardOverride?: BoardMap): GameSt
     resting: false,
     bankrupt: false,
     suitYourself: 0,
+    heading: "forward",
+    directionChoice: true,
+    shopFeePercent: 0,
+    shopFeeFlat: 0,
+    commissionPercent: 0,
   }));
 
   const shopStates: GameState["shopStates"] = {};
@@ -119,7 +124,8 @@ export function createGame(config: GameConfig, boardOverride?: BoardMap): GameSt
     ventureMarks: Array.from({ length: GAME_RULES.venture.cardsInGrid }, () => null),
     activeSeat: firstSeat,
     round: 1,
-    phase: "awaitRoll",
+    // Every player starts on the Bank, so the first player picks a direction before rolling.
+    phase: "awaitDirection",
     pending: null,
     movement: null,
     turnInvestmentUsed: 0,
@@ -187,6 +193,11 @@ export function upgradeSavedGame(input: GameState): GameState {
   }
   for (const player of draft.players) {
     if (typeof player.suitYourself !== "number") player.suitYourself = 0;
+    if (player.heading !== "backward") player.heading = "forward";
+    if (typeof player.directionChoice !== "boolean") player.directionChoice = false;
+    if (typeof player.shopFeePercent !== "number") player.shopFeePercent = 0;
+    if (typeof player.shopFeeFlat !== "number") player.shopFeeFlat = 0;
+    if (typeof player.commissionPercent !== "number") player.commissionPercent = 0;
   }
   for (const district of draft.board.districts) {
     const state = draft.districts[district.id];

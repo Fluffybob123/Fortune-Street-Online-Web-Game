@@ -99,6 +99,9 @@ describe("deterministic setup and seeded randomness", () => {
     const rollsA: number[] = [];
     const rollsB: number[] = [];
     for (let turn = 0; turn < 12; turn += 1) {
+      // A player who landed on the Bank or arrived by warp picks a direction before rolling.
+      if (sa.phase === "awaitDirection") sa = actDefault(sa);
+      if (sb.phase === "awaitDirection") sb = actDefault(sb);
       const seatA = sa.activeSeat;
       const seatB = sb.activeSeat;
       const probeA = clone(sa);
@@ -167,11 +170,14 @@ describe("setup and turn order", () => {
         expect(player.suits).toEqual([]);
         expect(player.resting).toBe(false);
         expect(player.bankrupt).toBe(false);
+        expect(player.heading).toBe("forward");
+        expect(player.directionChoice).toBe(true);
         expect(Object.values(player.shares)).toEqual(state.board.districts.map(() => 0));
         expect(Object.values(state.shopStates).every((shop) => shop.owner === null && shop.invested === 0)).toBe(true);
       }
       expect(state.setup.targetNetWorth).toBe(14000);
-      expect(state.phase).toBe("awaitRoll");
+      // Every player starts on the Bank, so the first player picks a direction before rolling.
+      expect(state.phase).toBe("awaitDirection");
       expect(state.pending).toBeNull();
       expect(state.activeSeat).toBe(state.setup.firstSeat);
       expect(state.round).toBe(1);
