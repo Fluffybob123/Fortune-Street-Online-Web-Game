@@ -1,0 +1,593 @@
+{
+  "schemaVersion": 1,
+  "id": "moonpetal-orchard",
+  "name": "Moonpetal Orchard",
+  "description": "Twin garden loops meet at a moonlit bridge. Wander between apple blossom and dusk flowers, then ride a petal gate to the far side of the grove.",
+  "theme": "Moonlit Garden",
+  "startingCash": 3000,
+  "targetNetWorth": 16000,
+  "districts": [
+    {
+      "id": "applewick",
+      "name": "Applewick",
+      "color": "#b23a3a",
+      "baseStockPrice": 140
+    },
+    {
+      "id": "fernway",
+      "name": "Fernway",
+      "color": "#2f7d4b",
+      "baseStockPrice": 190
+    },
+    {
+      "id": "dewpond",
+      "name": "Dewpond",
+      "color": "#1f5aa6",
+      "baseStockPrice": 240
+    },
+    {
+      "id": "duskbloom",
+      "name": "Duskbloom",
+      "color": "#6d3fa0",
+      "baseStockPrice": 300
+    }
+  ],
+  "tiles": [
+    {
+      "id": "mo-l01",
+      "type": "shop",
+      "x": 1,
+      "y": 3,
+      "exits": [
+        "mo-l02"
+      ],
+      "districtId": "applewick",
+      "shop": {
+        "name": "Apple Cart",
+        "basePrice": 260,
+        "baseFee": 50
+      }
+    },
+    {
+      "id": "mo-l02",
+      "type": "bank",
+      "x": 2,
+      "y": 3,
+      "exits": [
+        "mo-l03"
+      ]
+    },
+    {
+      "id": "mo-l03",
+      "type": "shop",
+      "x": 3,
+      "y": 3,
+      "exits": [
+        "mo-l04"
+      ],
+      "districtId": "applewick",
+      "shop": {
+        "name": "Cider Jug",
+        "basePrice": 300,
+        "baseFee": 60
+      }
+    },
+    {
+      "id": "mo-l04",
+      "type": "suit",
+      "x": 4,
+      "y": 3,
+      "exits": [
+        "mo-l05"
+      ],
+      "suit": "heart"
+    },
+    {
+      "id": "mo-l05",
+      "type": "shop",
+      "x": 5,
+      "y": 3,
+      "exits": [
+        "mo-l06"
+      ],
+      "districtId": "applewick",
+      "shop": {
+        "name": "Pie Pantry",
+        "basePrice": 340,
+        "baseFee": 70
+      }
+    },
+    {
+      "id": "mo-l06",
+      "type": "shop",
+      "x": 6,
+      "y": 3,
+      "exits": [
+        "mo-l07"
+      ],
+      "districtId": "applewick",
+      "shop": {
+        "name": "Blossom Box",
+        "basePrice": 380,
+        "baseFee": 80
+      }
+    },
+    {
+      "id": "mo-l07",
+      "type": "shop",
+      "x": 6,
+      "y": 4,
+      "exits": [
+        "mo-l08"
+      ],
+      "districtId": "applewick",
+      "shop": {
+        "name": "Core Corner",
+        "basePrice": 420,
+        "baseFee": 90
+      }
+    },
+    {
+      "id": "mo-l08",
+      "type": "shop",
+      "x": 6,
+      "y": 5,
+      "exits": [
+        "mo-l09",
+        "mo-b01"
+      ],
+      "districtId": "applewick",
+      "shop": {
+        "name": "Peel & Pare",
+        "basePrice": 460,
+        "baseFee": 90
+      }
+    },
+    {
+      "id": "mo-l09",
+      "type": "shop",
+      "x": 6,
+      "y": 6,
+      "exits": [
+        "mo-l10"
+      ],
+      "districtId": "applewick",
+      "shop": {
+        "name": "Honeycrisp Hut",
+        "basePrice": 500,
+        "baseFee": 100
+      }
+    },
+    {
+      "id": "mo-l10",
+      "type": "shop",
+      "x": 6,
+      "y": 7,
+      "exits": [
+        "mo-l11"
+      ],
+      "districtId": "fernway",
+      "shop": {
+        "name": "Fern Fronds",
+        "basePrice": 560,
+        "baseFee": 110
+      }
+    },
+    {
+      "id": "mo-l11",
+      "type": "shop",
+      "x": 6,
+      "y": 8,
+      "exits": [
+        "mo-l12"
+      ],
+      "districtId": "fernway",
+      "shop": {
+        "name": "Moss Market",
+        "basePrice": 620,
+        "baseFee": 120
+      }
+    },
+    {
+      "id": "mo-l12",
+      "type": "suit",
+      "x": 5,
+      "y": 8,
+      "exits": [
+        "mo-l13"
+      ],
+      "suit": "spade"
+    },
+    {
+      "id": "mo-l13",
+      "type": "shop",
+      "x": 4,
+      "y": 8,
+      "exits": [
+        "mo-l14"
+      ],
+      "districtId": "fernway",
+      "shop": {
+        "name": "Spore Store",
+        "basePrice": 680,
+        "baseFee": 130
+      }
+    },
+    {
+      "id": "mo-l14",
+      "type": "shop",
+      "x": 3,
+      "y": 8,
+      "exits": [
+        "mo-l15"
+      ],
+      "districtId": "fernway",
+      "shop": {
+        "name": "Shade Shack",
+        "basePrice": 740,
+        "baseFee": 140
+      }
+    },
+    {
+      "id": "mo-l15",
+      "type": "rest",
+      "x": 2,
+      "y": 8,
+      "exits": [
+        "mo-l16"
+      ]
+    },
+    {
+      "id": "mo-l16",
+      "type": "shop",
+      "x": 1,
+      "y": 8,
+      "exits": [
+        "mo-l17"
+      ],
+      "districtId": "fernway",
+      "shop": {
+        "name": "Root & Rain",
+        "basePrice": 800,
+        "baseFee": 150
+      }
+    },
+    {
+      "id": "mo-l17",
+      "type": "shop",
+      "x": 1,
+      "y": 7,
+      "exits": [
+        "mo-l18"
+      ],
+      "districtId": "fernway",
+      "shop": {
+        "name": "Green Thumb",
+        "basePrice": 860,
+        "baseFee": 160
+      }
+    },
+    {
+      "id": "mo-l18",
+      "type": "shop",
+      "x": 1,
+      "y": 6,
+      "exits": [
+        "mo-l19"
+      ],
+      "districtId": "fernway",
+      "shop": {
+        "name": "Bracken Box",
+        "basePrice": 920,
+        "baseFee": 170
+      }
+    },
+    {
+      "id": "mo-l19",
+      "type": "venture",
+      "x": 1,
+      "y": 5,
+      "exits": [
+        "mo-l20"
+      ]
+    },
+    {
+      "id": "mo-l20",
+      "type": "suit",
+      "x": 1,
+      "y": 4,
+      "exits": [
+        "mo-l01"
+      ],
+      "suit": "diamond"
+    },
+    {
+      "id": "mo-b01",
+      "type": "venture",
+      "x": 7,
+      "y": 5,
+      "exits": [
+        "mo-l08",
+        "mo-b02"
+      ]
+    },
+    {
+      "id": "mo-b02",
+      "type": "rest",
+      "x": 8,
+      "y": 5,
+      "exits": [
+        "mo-b01",
+        "mo-r19"
+      ]
+    },
+    {
+      "id": "mo-r01",
+      "type": "shop",
+      "x": 9,
+      "y": 3,
+      "exits": [
+        "mo-r02"
+      ],
+      "districtId": "dewpond",
+      "shop": {
+        "name": "Dewdrop Jar",
+        "basePrice": 980,
+        "baseFee": 180
+      }
+    },
+    {
+      "id": "mo-r02",
+      "type": "shop",
+      "x": 10,
+      "y": 3,
+      "exits": [
+        "mo-r03"
+      ],
+      "districtId": "dewpond",
+      "shop": {
+        "name": "Reed & Ripple",
+        "basePrice": 1040,
+        "baseFee": 190
+      }
+    },
+    {
+      "id": "mo-r03",
+      "type": "suit",
+      "x": 11,
+      "y": 3,
+      "exits": [
+        "mo-r04"
+      ],
+      "suit": "club"
+    },
+    {
+      "id": "mo-r04",
+      "type": "shop",
+      "x": 12,
+      "y": 3,
+      "exits": [
+        "mo-r05"
+      ],
+      "districtId": "dewpond",
+      "shop": {
+        "name": "Lily Pad Shop",
+        "basePrice": 1100,
+        "baseFee": 200
+      }
+    },
+    {
+      "id": "mo-r05",
+      "type": "shop",
+      "x": 13,
+      "y": 3,
+      "exits": [
+        "mo-r06"
+      ],
+      "districtId": "dewpond",
+      "shop": {
+        "name": "Frog Choir",
+        "basePrice": 1160,
+        "baseFee": 210
+      }
+    },
+    {
+      "id": "mo-r06",
+      "type": "shop",
+      "x": 14,
+      "y": 3,
+      "exits": [
+        "mo-r07"
+      ],
+      "districtId": "dewpond",
+      "shop": {
+        "name": "Cattail Kit",
+        "basePrice": 1220,
+        "baseFee": 220
+      }
+    },
+    {
+      "id": "mo-r07",
+      "type": "shop",
+      "x": 14,
+      "y": 4,
+      "exits": [
+        "mo-r08"
+      ],
+      "districtId": "dewpond",
+      "shop": {
+        "name": "Pond Pebble",
+        "basePrice": 1280,
+        "baseFee": 230
+      }
+    },
+    {
+      "id": "mo-r08",
+      "type": "shop",
+      "x": 14,
+      "y": 5,
+      "exits": [
+        "mo-r09"
+      ],
+      "districtId": "dewpond",
+      "shop": {
+        "name": "Mist Net",
+        "basePrice": 1340,
+        "baseFee": 240
+      }
+    },
+    {
+      "id": "mo-r09",
+      "type": "broker",
+      "x": 14,
+      "y": 6,
+      "exits": [
+        "mo-r10"
+      ]
+    },
+    {
+      "id": "mo-r10",
+      "type": "shop",
+      "x": 14,
+      "y": 7,
+      "exits": [
+        "mo-r11"
+      ],
+      "districtId": "duskbloom",
+      "shop": {
+        "name": "Moonpetal",
+        "basePrice": 1400,
+        "baseFee": 250
+      }
+    },
+    {
+      "id": "mo-r11",
+      "type": "shop",
+      "x": 14,
+      "y": 8,
+      "exits": [
+        "mo-r12"
+      ],
+      "districtId": "duskbloom",
+      "shop": {
+        "name": "Star Anise",
+        "basePrice": 1460,
+        "baseFee": 260
+      }
+    },
+    {
+      "id": "mo-r12",
+      "type": "shop",
+      "x": 13,
+      "y": 8,
+      "exits": [
+        "mo-r13"
+      ],
+      "districtId": "duskbloom",
+      "shop": {
+        "name": "Night Iris",
+        "basePrice": 1520,
+        "baseFee": 270
+      }
+    },
+    {
+      "id": "mo-r13",
+      "type": "shop",
+      "x": 12,
+      "y": 8,
+      "exits": [
+        "mo-r14"
+      ],
+      "districtId": "duskbloom",
+      "shop": {
+        "name": "Violet Vase",
+        "basePrice": 1580,
+        "baseFee": 280
+      }
+    },
+    {
+      "id": "mo-r14",
+      "type": "shop",
+      "x": 11,
+      "y": 8,
+      "exits": [
+        "mo-r15"
+      ],
+      "districtId": "duskbloom",
+      "shop": {
+        "name": "Twilight Twine",
+        "basePrice": 1640,
+        "baseFee": 290
+      }
+    },
+    {
+      "id": "mo-r15",
+      "type": "shop",
+      "x": 10,
+      "y": 8,
+      "exits": [
+        "mo-r16"
+      ],
+      "districtId": "duskbloom",
+      "shop": {
+        "name": "Glow Garden",
+        "basePrice": 1700,
+        "baseFee": 300
+      }
+    },
+    {
+      "id": "mo-r16",
+      "type": "shop",
+      "x": 9,
+      "y": 8,
+      "exits": [
+        "mo-r17"
+      ],
+      "districtId": "duskbloom",
+      "shop": {
+        "name": "Dreamseed",
+        "basePrice": 1760,
+        "baseFee": 310
+      }
+    },
+    {
+      "id": "mo-r17",
+      "type": "venture",
+      "x": 9,
+      "y": 7,
+      "exits": [
+        "mo-r18"
+      ]
+    },
+    {
+      "id": "mo-r18",
+      "type": "warp",
+      "x": 9,
+      "y": 6,
+      "exits": [
+        "mo-r19"
+      ],
+      "warpTo": "mo-r01"
+    },
+    {
+      "id": "mo-r19",
+      "type": "warp",
+      "x": 9,
+      "y": 5,
+      "exits": [
+        "mo-r20",
+        "mo-b02"
+      ],
+      "warpTo": "mo-l09"
+    },
+    {
+      "id": "mo-r20",
+      "type": "venture",
+      "x": 9,
+      "y": 4,
+      "exits": [
+        "mo-r01"
+      ]
+    }
+  ]
+}

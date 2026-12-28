@@ -1,0 +1,511 @@
+{
+  "schemaVersion": 1,
+  "id": "hearthlight-row",
+  "name": "Hearthlight Row",
+  "description": "A cosy ring of market stalls around a warm town square. Shortcut past the bakery corner, slip through the arch, and grow your name from stall to street.",
+  "theme": "Cosy Market Town",
+  "startingCash": 2000,
+  "targetNetWorth": 12000,
+  "districts": [
+    {
+      "id": "lantern-lane",
+      "name": "Lantern Lane",
+      "color": "#1f5aa6",
+      "baseStockPrice": 100
+    },
+    {
+      "id": "bakers-court",
+      "name": "Bakers Court",
+      "color": "#9a5b17",
+      "baseStockPrice": 150
+    },
+    {
+      "id": "quill-quarter",
+      "name": "Quill Quarter",
+      "color": "#6d3fa0",
+      "baseStockPrice": 200
+    },
+    {
+      "id": "greenroot",
+      "name": "Greenroot",
+      "color": "#2f7d4b",
+      "baseStockPrice": 250
+    }
+  ],
+  "tiles": [
+    {
+      "id": "hr-01",
+      "type": "shop",
+      "x": 2,
+      "y": 1,
+      "exits": [
+        "hr-02"
+      ],
+      "districtId": "lantern-lane",
+      "shop": {
+        "name": "Glow & Wick",
+        "basePrice": 200,
+        "baseFee": 40
+      }
+    },
+    {
+      "id": "hr-02",
+      "type": "shop",
+      "x": 3,
+      "y": 1,
+      "exits": [
+        "hr-03"
+      ],
+      "districtId": "lantern-lane",
+      "shop": {
+        "name": "Copper Kettle",
+        "basePrice": 240,
+        "baseFee": 50
+      }
+    },
+    {
+      "id": "hr-03",
+      "type": "venture",
+      "x": 4,
+      "y": 1,
+      "exits": [
+        "hr-04"
+      ]
+    },
+    {
+      "id": "hr-04",
+      "type": "shop",
+      "x": 5,
+      "y": 1,
+      "exits": [
+        "hr-05"
+      ],
+      "districtId": "lantern-lane",
+      "shop": {
+        "name": "Nightlight Nook",
+        "basePrice": 280,
+        "baseFee": 60
+      }
+    },
+    {
+      "id": "hr-05",
+      "type": "bank",
+      "x": 6,
+      "y": 1,
+      "exits": [
+        "hr-06"
+      ]
+    },
+    {
+      "id": "hr-06",
+      "type": "shop",
+      "x": 7,
+      "y": 1,
+      "exits": [
+        "hr-07"
+      ],
+      "districtId": "lantern-lane",
+      "shop": {
+        "name": "Candlewick",
+        "basePrice": 220,
+        "baseFee": 50
+      }
+    },
+    {
+      "id": "hr-07",
+      "type": "suit",
+      "x": 8,
+      "y": 1,
+      "exits": [
+        "hr-08"
+      ],
+      "suit": "heart"
+    },
+    {
+      "id": "hr-08",
+      "type": "shop",
+      "x": 9,
+      "y": 1,
+      "exits": [
+        "hr-09"
+      ],
+      "districtId": "lantern-lane",
+      "shop": {
+        "name": "Bright Bell",
+        "basePrice": 300,
+        "baseFee": 60
+      }
+    },
+    {
+      "id": "hr-09",
+      "type": "shop",
+      "x": 10,
+      "y": 1,
+      "exits": [
+        "hr-10"
+      ],
+      "districtId": "bakers-court",
+      "shop": {
+        "name": "Honey Loaf",
+        "basePrice": 300,
+        "baseFee": 60
+      }
+    },
+    {
+      "id": "hr-10",
+      "type": "shop",
+      "x": 11,
+      "y": 1,
+      "exits": [
+        "hr-11"
+      ],
+      "districtId": "bakers-court",
+      "shop": {
+        "name": "Butter Horn",
+        "basePrice": 260,
+        "baseFee": 50
+      }
+    },
+    {
+      "id": "hr-11",
+      "type": "suit",
+      "x": 12,
+      "y": 1,
+      "exits": [
+        "hr-12"
+      ],
+      "suit": "spade"
+    },
+    {
+      "id": "hr-12",
+      "type": "shop",
+      "x": 13,
+      "y": 1,
+      "exits": [
+        "hr-13",
+        "hr-15"
+      ],
+      "districtId": "bakers-court",
+      "shop": {
+        "name": "Sugar Ribbon",
+        "basePrice": 320,
+        "baseFee": 70
+      }
+    },
+    {
+      "id": "hr-13",
+      "type": "shop",
+      "x": 13,
+      "y": 2,
+      "exits": [
+        "hr-14"
+      ],
+      "districtId": "bakers-court",
+      "shop": {
+        "name": "Warm Pie",
+        "basePrice": 280,
+        "baseFee": 60
+      }
+    },
+    {
+      "id": "hr-14",
+      "type": "venture",
+      "x": 13,
+      "y": 3,
+      "exits": [
+        "hr-15"
+      ]
+    },
+    {
+      "id": "hr-15",
+      "type": "shop",
+      "x": 13,
+      "y": 4,
+      "exits": [
+        "hr-16"
+      ],
+      "districtId": "bakers-court",
+      "shop": {
+        "name": "Oat & Jam",
+        "basePrice": 340,
+        "baseFee": 70
+      }
+    },
+    {
+      "id": "hr-16",
+      "type": "shop",
+      "x": 13,
+      "y": 5,
+      "exits": [
+        "hr-17"
+      ],
+      "districtId": "quill-quarter",
+      "shop": {
+        "name": "Inkwell",
+        "basePrice": 400,
+        "baseFee": 80
+      }
+    },
+    {
+      "id": "hr-17",
+      "type": "shop",
+      "x": 13,
+      "y": 6,
+      "exits": [
+        "hr-18"
+      ],
+      "districtId": "quill-quarter",
+      "shop": {
+        "name": "Parchment Post",
+        "basePrice": 360,
+        "baseFee": 70
+      }
+    },
+    {
+      "id": "hr-18",
+      "type": "shop",
+      "x": 13,
+      "y": 7,
+      "exits": [
+        "hr-19"
+      ],
+      "districtId": "quill-quarter",
+      "shop": {
+        "name": "Story Nook",
+        "basePrice": 440,
+        "baseFee": 90
+      }
+    },
+    {
+      "id": "hr-19",
+      "type": "rest",
+      "x": 13,
+      "y": 8,
+      "exits": [
+        "hr-20"
+      ]
+    },
+    {
+      "id": "hr-20",
+      "type": "shop",
+      "x": 12,
+      "y": 8,
+      "exits": [
+        "hr-21"
+      ],
+      "districtId": "quill-quarter",
+      "shop": {
+        "name": "Fable Press",
+        "basePrice": 420,
+        "baseFee": 90
+      }
+    },
+    {
+      "id": "hr-21",
+      "type": "broker",
+      "x": 11,
+      "y": 8,
+      "exits": [
+        "hr-22"
+      ]
+    },
+    {
+      "id": "hr-22",
+      "type": "suit",
+      "x": 10,
+      "y": 8,
+      "exits": [
+        "hr-23"
+      ],
+      "suit": "club"
+    },
+    {
+      "id": "hr-23",
+      "type": "shop",
+      "x": 9,
+      "y": 8,
+      "exits": [
+        "hr-24"
+      ],
+      "districtId": "quill-quarter",
+      "shop": {
+        "name": "Margin Notes",
+        "basePrice": 380,
+        "baseFee": 80
+      }
+    },
+    {
+      "id": "hr-24",
+      "type": "warp",
+      "x": 8,
+      "y": 8,
+      "exits": [
+        "hr-25"
+      ],
+      "warpTo": "hr-03"
+    },
+    {
+      "id": "hr-25",
+      "type": "shop",
+      "x": 7,
+      "y": 8,
+      "exits": [
+        "hr-26"
+      ],
+      "districtId": "quill-quarter",
+      "shop": {
+        "name": "Seal & Stamp",
+        "basePrice": 460,
+        "baseFee": 100
+      }
+    },
+    {
+      "id": "hr-26",
+      "type": "shop",
+      "x": 6,
+      "y": 8,
+      "exits": [
+        "hr-27"
+      ],
+      "districtId": "greenroot",
+      "shop": {
+        "name": "Fern Market",
+        "basePrice": 550,
+        "baseFee": 110
+      }
+    },
+    {
+      "id": "hr-27",
+      "type": "venture",
+      "x": 5,
+      "y": 8,
+      "exits": [
+        "hr-28"
+      ]
+    },
+    {
+      "id": "hr-28",
+      "type": "shop",
+      "x": 4,
+      "y": 8,
+      "exits": [
+        "hr-29"
+      ],
+      "districtId": "greenroot",
+      "shop": {
+        "name": "Mossy Basket",
+        "basePrice": 500,
+        "baseFee": 100
+      }
+    },
+    {
+      "id": "hr-29",
+      "type": "shop",
+      "x": 3,
+      "y": 8,
+      "exits": [
+        "hr-30"
+      ],
+      "districtId": "greenroot",
+      "shop": {
+        "name": "Clover Cart",
+        "basePrice": 600,
+        "baseFee": 120
+      }
+    },
+    {
+      "id": "hr-30",
+      "type": "shop",
+      "x": 2,
+      "y": 8,
+      "exits": [
+        "hr-31"
+      ],
+      "districtId": "greenroot",
+      "shop": {
+        "name": "Sapling Stand",
+        "basePrice": 650,
+        "baseFee": 130
+      }
+    },
+    {
+      "id": "hr-31",
+      "type": "suit",
+      "x": 2,
+      "y": 7,
+      "exits": [
+        "hr-32"
+      ],
+      "suit": "diamond"
+    },
+    {
+      "id": "hr-32",
+      "type": "shop",
+      "x": 2,
+      "y": 6,
+      "exits": [
+        "hr-33"
+      ],
+      "districtId": "greenroot",
+      "shop": {
+        "name": "Willow Wares",
+        "basePrice": 700,
+        "baseFee": 140
+      }
+    },
+    {
+      "id": "hr-33",
+      "type": "shop",
+      "x": 2,
+      "y": 5,
+      "exits": [
+        "hr-34"
+      ],
+      "districtId": "greenroot",
+      "shop": {
+        "name": "Sage Shelf",
+        "basePrice": 750,
+        "baseFee": 150
+      }
+    },
+    {
+      "id": "hr-34",
+      "type": "shop",
+      "x": 2,
+      "y": 4,
+      "exits": [
+        "hr-35"
+      ],
+      "districtId": "lantern-lane",
+      "shop": {
+        "name": "Ember Shop",
+        "basePrice": 260,
+        "baseFee": 60
+      }
+    },
+    {
+      "id": "hr-35",
+      "type": "venture",
+      "x": 2,
+      "y": 3,
+      "exits": [
+        "hr-36"
+      ]
+    },
+    {
+      "id": "hr-36",
+      "type": "shop",
+      "x": 2,
+      "y": 2,
+      "exits": [
+        "hr-01"
+      ],
+      "districtId": "bakers-court",
+      "shop": {
+        "name": "Cocoa Cup",
+        "basePrice": 360,
+        "baseFee": 80
+      }
+    }
+  ]
+}
