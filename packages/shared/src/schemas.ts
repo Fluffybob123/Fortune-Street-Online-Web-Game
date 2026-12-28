@@ -159,6 +159,7 @@ const BuyShopEffectSchema = z
     price: z.enum(["base", "x2", "x3", "x4", "x5", "plus200"]),
   })
   .strict();
+const AuctionShopEffectSchema = z.object({ type: z.literal("auction-shop") }).strict();
 const InvestCapitalEffectSchema = z
   .object({
     type: z.literal("invest-capital"),
@@ -229,6 +230,26 @@ const ForceOthersRollEffectSchema = z
   .object({ type: z.literal("force-others-roll"), value: z.union([z.literal(1), z.literal(7)]) })
   .strict();
 const WarpOthersHereEffectSchema = z.object({ type: z.literal("warp-others-here") }).strict();
+const GainRollFromFirstEffectSchema = z
+  .object({ type: z.literal("gain-roll-from-first"), perRoll: positiveInt })
+  .strict();
+const GainRollFromAllEffectSchema = z
+  .object({ type: z.literal("gain-roll-from-all"), perRoll: positiveInt })
+  .strict();
+const GiveGoldAllEffectSchema = z.object({ type: z.literal("give-gold-all"), amount: positiveInt }).strict();
+const GivePercentToLastEffectSchema = z
+  .object({ type: z.literal("give-percent-to-last"), percent: percentInt })
+  .strict();
+const RollPayLastEffectSchema = z.object({ type: z.literal("roll-pay-last"), perRoll: positiveInt }).strict();
+const GainPercentFromFirstEffectSchema = z
+  .object({ type: z.literal("gain-percent-from-first"), percent: percentInt })
+  .strict();
+const TakeGoldAllEffectSchema = z
+  .object({ type: z.literal("take-gold-all"), amount: positiveInt, perLevel: z.boolean().optional() })
+  .strict();
+const RollWarpEffectSchema = z.object({ type: z.literal("roll-warp") }).strict();
+const WarpOthersSwapEffectSchema = z.object({ type: z.literal("warp-others-swap") }).strict();
+const WarpAllScrambleEffectSchema = z.object({ type: z.literal("warp-all-scramble") }).strict();
 
 export const VentureEffectSchema = z.discriminatedUnion("type", [
   GainPerShopEffectSchema,
@@ -251,6 +272,7 @@ export const VentureEffectSchema = z.discriminatedUnion("type", [
   RollExpandOwnDieEffectSchema,
   SellShopEffectSchema,
   BuyShopEffectSchema,
+  AuctionShopEffectSchema,
   InvestCapitalEffectSchema,
   GainStocksRandomEffectSchema,
   GainStocksAllEffectSchema,
@@ -269,6 +291,16 @@ export const VentureEffectSchema = z.discriminatedUnion("type", [
   CloseShopsByRollEffectSchema,
   ForceOthersRollEffectSchema,
   WarpOthersHereEffectSchema,
+  GainRollFromFirstEffectSchema,
+  GainRollFromAllEffectSchema,
+  GiveGoldAllEffectSchema,
+  GivePercentToLastEffectSchema,
+  RollPayLastEffectSchema,
+  GainPercentFromFirstEffectSchema,
+  TakeGoldAllEffectSchema,
+  RollWarpEffectSchema,
+  WarpOthersSwapEffectSchema,
+  WarpAllScrambleEffectSchema,
 ]);
 
 export const VentureCardSchema = z

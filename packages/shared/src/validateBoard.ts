@@ -143,7 +143,7 @@ export function validateBoard(value: unknown): string[] {
     }
   }
 
-  // Shops and per-type fields.
+  // Shops, vacant plots, and per-type fields. Plots count as property slots in a district.
   const shopNames = new Set<string>();
   const shopCounts = new Map<string, number>();
   const shopPrice = rules.shop.basePrice;
@@ -194,6 +194,18 @@ export function validateBoard(value: unknown): string[] {
           errors.push(
             `${where}: shop baseFee must be ${shopFee.min}–${shopFee.max} in steps of ${shopFee.step}`,
           );
+        }
+      }
+    } else if (tile.type === "plot") {
+      if (!hasDistrict) errors.push(`${where}: plot tiles need districtId`);
+      if (hasShop) errors.push(`${where}: plot tiles must not set shop`);
+      if (hasSuit) errors.push(`${where}: plot tiles must not set suit`);
+      if (hasWarp) errors.push(`${where}: plot tiles must not set warpTo`);
+      if (tile.districtId !== undefined) {
+        if (!districtIds.has(tile.districtId)) {
+          errors.push(`${where}: districtId "${tile.districtId}" does not exist`);
+        } else {
+          shopCounts.set(tile.districtId, (shopCounts.get(tile.districtId) ?? 0) + 1);
         }
       }
     } else if (tile.type === "suit") {

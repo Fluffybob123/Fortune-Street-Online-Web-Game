@@ -93,6 +93,9 @@ export function createGame(config: GameConfig, boardOverride?: BoardMap): GameSt
   const shopStates: GameState["shopStates"] = {};
   for (const tile of board.tiles) {
     if (tile.type === "shop") shopStates[tile.id] = { owner: null, invested: 0 };
+    if (tile.type === "plot") {
+      shopStates[tile.id] = { owner: null, invested: 0, building: null, buildingLevel: 0, toll: GAME_RULES.vacantPlot.checkpoint.startToll };
+    }
   }
   const districts: GameState["districts"] = {};
   for (const district of board.districts) {
@@ -207,6 +210,34 @@ export function upgradeSavedGame(input: GameState): GameState {
     }
     if (typeof state.stockModifier !== "number") state.stockModifier = 0;
     if (typeof state.stockOffset !== "number") state.stockOffset = 0;
+  }
+  if (!draft.shopStates) draft.shopStates = {};
+  for (const tile of draft.board.tiles) {
+    if (tile.type === "shop") {
+      const state = draft.shopStates[tile.id];
+      if (!state) draft.shopStates[tile.id] = { owner: null, invested: 0, extraValue: 0 };
+      else if (typeof state.extraValue !== "number") state.extraValue = 0;
+    }
+    if (tile.type === "plot") {
+      const state = draft.shopStates[tile.id];
+      if (!state) {
+        draft.shopStates[tile.id] = {
+          owner: null,
+          invested: 0,
+          extraValue: 0,
+          building: null,
+          buildingLevel: 0,
+          toll: GAME_RULES.vacantPlot.checkpoint.startToll,
+        };
+      } else {
+        if (state.building === undefined) state.building = null;
+        if (typeof state.buildingLevel !== "number") state.buildingLevel = 0;
+        if (typeof state.toll !== "number") state.toll = GAME_RULES.vacantPlot.checkpoint.startToll;
+        if (typeof state.extraValue !== "number") state.extraValue = 0;
+        if (typeof state.invested !== "number") state.invested = 0;
+        if (state.owner === undefined) state.owner = null;
+      }
+    }
   }
   const rawPending = draft.pending as { type?: string; cardId?: unknown } | null;
   if (rawPending && rawPending.type === "venture") {

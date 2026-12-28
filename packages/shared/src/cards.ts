@@ -3,9 +3,8 @@ import { VentureCardSchema, type VentureCard } from "./schemas";
 /**
  * Venture cards for the Standard rules deck. Every card is one of the 128 Fortune Street Wii
  * cards; titles and wording are original to Fortune Avenue. Text always states the exact
- * numbers used by the engine. Cards that need unimplemented systems (auctions, cameos,
- * arcades, player transfers, swaps, random warps) are left out, so this is a 103-card
- * subset of the Wii deck.
+ * numbers used by the engine. Cards that need unimplemented systems (the 5 arcade cards
+ * and 3 cameo cards) are left out, so this is a 120-card subset of the Wii deck.
  */
 export const VENTURE_CARDS: readonly VentureCard[] = [
   {
@@ -625,6 +624,109 @@ export const VENTURE_CARDS: readonly VentureCard[] = [
     title: "Market Hike",
     text: "All shops charge 30% more until each owner's next turn.",
     effect: { type: "adjust-fees", scope: "all", percent: 30 },
+  },
+  {
+    id: "roll-from-first-40",
+    title: "Leader's Roll",
+    text: "Roll the die. If you are not in first place, each player tied for first pays you 40 G × the number rolled. If you are tied for first, each other tied player pays instead.",
+    effect: { type: "gain-roll-from-first", perRoll: 40 },
+  },
+  {
+    id: "roll-from-all-11",
+    title: "Group Roll",
+    text: "Roll the die. Every other player pays you 11 G × the number rolled.",
+    effect: { type: "gain-roll-from-all", perRoll: 11 },
+  },
+  {
+    id: "give-30-each",
+    title: "Small Treats",
+    text: "Give every other player 30 G.",
+    effect: { type: "give-gold-all", amount: 30 },
+  },
+  {
+    id: "give-10-percent-last",
+    title: "Last-Place Gift",
+    text: "Give 10% of your ready cash to the player in last place. If you are in last place, nothing happens.",
+    effect: { type: "give-percent-to-last", percent: 10 },
+  },
+  {
+    id: "roll-pay-last-44",
+    title: "Last-Place Toll",
+    text: "Roll the die. Pay 44 G × the number rolled to the player in last place. If you are in last place, nothing happens.",
+    effect: { type: "roll-pay-last", perRoll: 44 },
+  },
+  {
+    id: "take-10-percent-leader",
+    title: "Leader's Cut",
+    text: "The player in first place pays you 10% of their ready cash. If you are in first place, nothing happens.",
+    effect: { type: "gain-percent-from-first", percent: 10 },
+  },
+  {
+    id: "take-100-each",
+    title: "Everyone's Tip",
+    text: "Take 100 G from every other player.",
+    effect: { type: "take-gold-all", amount: 100 },
+  },
+  {
+    id: "random-warp-roll",
+    title: "Random Warp Roll",
+    text: "Roll the die. Roll 1, 3, or 5: you warp to a random tile. Roll 2, 4, or 6: every other player warps to a random tile.",
+    effect: { type: "roll-warp" },
+  },
+  {
+    id: "swap-others",
+    title: "Swap Around",
+    text: "All other players swap places. Each moved player may choose direction next turn.",
+    effect: { type: "warp-others-swap" },
+  },
+  {
+    id: "roll-from-all-33",
+    title: "Grand Group Roll",
+    text: "Roll the die. Every other player pays you 33 G × the number rolled.",
+    effect: { type: "gain-roll-from-all", perRoll: 33 },
+  },
+  {
+    id: "give-80-each",
+    title: "Grand Treats",
+    text: "Give every other player 80 G.",
+    effect: { type: "give-gold-all", amount: 80 },
+  },
+  {
+    id: "take-level-40",
+    title: "Level Collection",
+    text: "Take 40 G × your level from every other player.",
+    effect: { type: "take-gold-all", amount: 40, perLevel: true },
+  },
+  {
+    id: "roll-from-first-60",
+    title: "Leader's Big Roll",
+    text: "Roll the die. If you are not in first place, each player tied for first pays you 60 G × the number rolled. If you are tied for first, each other tied player pays instead.",
+    effect: { type: "gain-roll-from-first", perRoll: 60 },
+  },
+  {
+    id: "give-20-percent-last",
+    title: "Grand Last-Place Gift",
+    text: "Give 20% of your ready cash to the player in last place. If you are in last place, nothing happens.",
+    effect: { type: "give-percent-to-last", percent: 20 },
+  },
+  {
+    id: "take-20-percent-leader",
+    title: "Leader's Deep Cut",
+    text: "The player in first place pays you 20% of their ready cash. If you are in first place, nothing happens.",
+    effect: { type: "gain-percent-from-first", percent: 20 },
+  },
+  {
+    id: "emergency-meetup",
+    title: "Emergency Meetup",
+    text: "One random other player stays put. Every other player warps to that player's tile. No landing effects resolve.",
+    effect: { type: "warp-all-scramble" },
+  },
+  // Card 74 (auction-shop).
+  {
+    id: "forced-auction",
+    title: "Forced Auction",
+    text: "Choose one of your shops or plot buildings to auction. Bidding starts at 2 × its value. The highest bid pays you; if no one bids, the Bank buys it for the starting price and it resets to its base state.",
+    effect: { type: "auction-shop" },
   },
 ] as const;
 

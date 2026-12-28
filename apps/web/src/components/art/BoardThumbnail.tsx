@@ -41,10 +41,13 @@ export function BoardThumbnail({ board, className = "" }: { board: BoardMap; cla
         const district = tile.districtId ? districts.get(tile.districtId) : undefined;
         let fill = "#fffaf0";
         if (tile.type === "shop") fill = district?.color ?? "#9a5b17";
+        else if (tile.type === "plot") fill = "#efe2c8";
         else if (tile.type === "bank") fill = "#f3cb6c";
         else if (tile.type === "venture") fill = "#f5c9a4";
         else if (tile.type === "broker") fill = "#c9def2";
         else if (tile.type === "rest") fill = "#cfe4c3";
+        else if (tile.type === "boon") fill = "#ffe6a3";
+        else if (tile.type === "boom") fill = "#f3c67a";
         else if (tile.type === "warp") fill = "#dccaf3";
         return (
           <g key={tile.id}>
@@ -67,6 +70,17 @@ export function BoardThumbnail({ board, className = "" }: { board: BoardMap; cla
                 rx="0.7"
                 fill="#fffaf0"
                 opacity="0.85"
+              />
+            ) : null}
+            {tile.type === "plot" ? (
+              <rect
+                x={tile.x * 10 + 3}
+                y={tile.y * 10 + 3}
+                width="4"
+                height="4"
+                rx="0.9"
+                fill={district?.color ?? "#9a5b17"}
+                opacity="0.65"
               />
             ) : null}
           </g>

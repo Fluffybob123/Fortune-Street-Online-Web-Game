@@ -1,9 +1,11 @@
 import {
   GAME_RULES,
+  PLOT_BUILDINGS,
   SUIT_ORDER,
   VENTURE_CARD_IDS,
   getVentureCard,
   type BoardTile,
+  type PlotBuildingId,
   type Suit,
   type VentureCard,
 } from "@fortune-avenue/shared";
@@ -13,6 +15,7 @@ import {
   calculateFeeSettlement,
   calculateMaxInvestment,
   calculateNetWorth,
+  calculatePlotFee,
   calculateSalary,
   calculateShopFee,
   calculateStockPrice,
@@ -24,9 +27,15 @@ import {
   gainCash,
   getBankTile,
   getPlayer,
+  isPropertyTile,
   maxShopInvestment,
   movementExits,
+  ownedPropertyTiles,
   ownedShopTiles,
+  plotBuildingValue,
+  propertyDisplayName,
+  propertyShop,
+  propertyValue,
   requireTile,
   shopInvestmentRoom,
   shopLevel,
@@ -42,6 +51,9 @@ import {
   ventureSellShopPayout,
 } from "./selectors";
 import type {
+  AuctionKind,
+  AuctionPending,
+  CardCreditor,
   DebtPending,
   DebtReason,
   GameState,
@@ -58,6 +70,8 @@ export type DebtOrigin = {
   creditorSeat: number | null;
   tileId: string | null;
   cardTitle: string | null;
+  cardCreditors?: CardCreditor[];
+  resumeMove?: boolean;
 };
 
 export function logEntry(
@@ -150,9 +164,10 @@ export function settleFeePayment(
   const payer = getPlayer(draft, payerSeat);
   const owner = getPlayer(draft, ownerSeat);
   const tile = requireTile(draft.board, tileId);
-  if (!tile.shop || !tile.districtId) throw new Error(`Tile ${tileId} is not a shop`);
+  const shop = propertyShop(tile, draft.shopStates[tileId]);
+  if (!shop || !tile.districtId) throw new Error(`Tile ${tileId} is not a shop property`);
   const district = findDistrict(draft.board, tile.districtId);
-  const shopName = tile.shop.name;
+  const shopName = shop.name;
   const districtName = district?.name ?? "District";
 
   const holders = draft.players.map((player) => ({
@@ -225,9 +240,82 @@ export function settleFeePayment(
   );
 }
 
+/**
+ * Pays a fee charged by a built plot. A 3-Star Shop uses the normal district shop fee
+ * settlement (including dividends); every other building pays the owner directly with no
+ * district dividend. Commission cards still apply to fees other players pay.
+ */
+export function settleBuildingFee(
+  draft: GameState,
+  payerSeat: number,
+  ownerSeat: number,
+  tileId: string,
+  fee: number,
+): void {
+  const tile = requireTile(draft.board, tileId);
+  const state = draft.shopStates[tileId];
+  if (tile.type !== "plot" || !state || state.owner === null || !state.building) {
+    throw new Error(`Tile ${tileId} is not a built plot`);
+  }
+  if (state.building === "threeStarShop") {
+    settleFeePayment(draft, payerSeat, ownerSeat, tileId, fee);
+    return;
+  }
+  const payer = getPlayer(draft, payerSeat);
+  const owner = getPlayer(draft, ownerSeat);
+  const name = propertyDisplayName(tile, state);
+  const changes: MoneyChange[] = [];
+  const lines: string[] = [];
+  if (fee > 0) {
+    payer.cash -= fee;
+    changes.push({ seat: payerSeat, label: `Fee for ${name}`, amount: -fee });
+    const ownerGain = gainCash(owner, fee);
+    if (ownerGain > 0) changes.push({ seat: ownerSeat, label: `Fee for ${name}`, amount: ownerGain });
+    for (const receiver of draft.players) {
+      if (receiver.seat === payerSeat || receiver.bankrupt) continue;
+      const percent = receiver.commissionPercent ?? 0;
+      if (percent <= 0) continue;
+      const commission = Math.floor((fee * percent) / 100);
+      if (commission <= 0) continue;
+      const gain = gainCash(receiver, commission);
+      if (gain > 0) changes.push({ seat: receiver.seat, label: `Commission (${percent}%) · ${name}`, amount: gain });
+      lines.push(`${receiver.name} receives a ${percent}% commission of ${commission} G from the Bank.`);
+    }
+    lines.unshift(`${owner.name} receives the ${fee} G building fee. No district dividend is paid for this building.`);
+  }
+  logEntry(
+    draft,
+    "fee",
+    fee > 0
+      ? `${payer.name} pays a ${fee} G fee for ${name} to ${owner.name}.`
+      : `${payer.name} pays no fee for ${name}.`,
+    { lines, changes },
+  );
+}
+
+export function advanceCheckpointToll(draft: GameState, tileId: string): void {
+  const tile = requireTile(draft.board, tileId);
+  const state = draft.shopStates[tileId];
+  if (tile.type !== "plot" || state?.building !== "checkpoint") return;
+  const current = state.toll ?? GAME_RULES.vacantPlot.checkpoint.startToll;
+  state.toll = current + GAME_RULES.vacantPlot.checkpoint.tollStep;
+}
+
+export function gatherPlayersAtHome(draft: GameState, ownerSeat: number, tileId: string): string[] {
+  const owner = getPlayer(draft, ownerSeat);
+  const lines: string[] = [];
+  for (const other of draft.players) {
+    if (other.seat === ownerSeat || other.bankrupt) continue;
+    other.position = tileId;
+    other.directionChoice = true;
+    lines.push(`${other.name} moves to ${owner.name}'s Home and may choose direction next turn.`);
+  }
+  return lines.length > 0 ? lines : ["No other players are active, so no one moves."];
+}
+
 function hasAnyLiquidAsset(state: GameState, seat: number): boolean {
   const player = getPlayer(state, seat);
-  if (ownedShopTiles(state, seat).length > 0) return true;
+  if (ownedPropertyTiles(state, seat).length > 0) return true;
   return Object.values(player.shares).some((shares) => shares > 0);
 }
 
@@ -258,44 +346,107 @@ export function enterDebt(draft: GameState, seat: number, origin: DebtOrigin): v
     creditorSeat: origin.creditorSeat,
     tileId: origin.tileId,
     cardTitle: origin.cardTitle,
+    ...(origin.cardCreditors ? { cardCreditors: origin.cardCreditors } : {}),
+    ...(origin.resumeMove ? { resumeMove: true } : {}),
   };
   const reasonText =
     origin.reason === "fee"
       ? "to cover the shop fee"
-      : `to cover ${origin.cardTitle ? `“${origin.cardTitle}”` : "the card loss"}`;
+      : origin.reason === "buildingFee"
+        ? "to cover the building fee"
+        : `to cover ${origin.cardTitle ? `“${origin.cardTitle}”` : "the card loss"}`;
   logEntry(
     draft,
     "debt",
-    `${player.name} needs ${origin.amountDue} G but has ${player.cash} G. Sell stocks or shops ${reasonText}.`,
+    `${player.name} needs ${origin.amountDue} G but has ${player.cash} G. Sell stocks or properties ${reasonText}.`,
     {
       lines: [
-        "Sell stocks at the current price or shops for 75% of their value.",
+        "Sell stocks at the current price or properties for 75% of their value.",
         "If every asset is sold and cash is still short, the player goes bankrupt.",
       ],
     },
   );
 }
 
+/** Called after a rival pays a built plot's fee, before the optional buyout. */
+export function afterBuildingFeePaid(
+  draft: GameState,
+  seat: number,
+  ownerSeat: number,
+  tileId: string,
+  fee: number,
+): void {
+  const tile = requireTile(draft.board, tileId);
+  const state = draft.shopStates[tileId];
+  if (!state?.building || tile.type !== "plot") {
+    finishTurn(draft);
+    return;
+  }
+  if (state.building === "checkpoint") advanceCheckpointToll(draft, tileId);
+  if (state.building === "home") {
+    const lines = gatherPlayersAtHome(draft, ownerSeat, tileId);
+    logEntry(draft, "move", `${getPlayer(draft, ownerSeat).name}'s Home calls every other player to the tile.`, {
+      lines: [...lines, "No landing effects resolve from the move."],
+    });
+  }
+  offerRivalBuyout(draft, seat, tileId, fee);
+}
+
+function resumeAfterPassDebt(draft: GameState): void {
+  if (draft.movement && draft.movement.stepsRemaining > 0) {
+    draft.phase = "moving";
+    runMovement(draft);
+    return;
+  }
+  finishTurn(draft);
+}
+
 function settleDebt(draft: GameState, seat: number, debt: DebtPending): void {
   const player = getPlayer(draft, seat);
   draft.pending = null;
-  if (debt.reason === "fee") {
+  if (debt.reason === "fee" || debt.reason === "buildingFee") {
     if (debt.creditorSeat === null || debt.tileId === null) {
-      throw new Error("Fee debt is missing its creditor or shop");
+      throw new Error("Fee debt is missing its creditor or property");
     }
-    settleFeePayment(draft, seat, debt.creditorSeat, debt.tileId, debt.amountDue);
-    offerRivalBuyout(draft, seat, debt.tileId, debt.amountDue);
+    const tile = requireTile(draft.board, debt.tileId);
+    if (debt.reason === "fee") {
+      settleFeePayment(draft, seat, debt.creditorSeat, debt.tileId, debt.amountDue);
+    } else {
+      settleBuildingFee(draft, seat, debt.creditorSeat, debt.tileId, debt.amountDue);
+    }
+    if (debt.resumeMove) {
+      resumeAfterPassDebt(draft);
+      return;
+    }
+    if (debt.reason === "buildingFee" && tile.type === "plot") {
+      afterBuildingFeePaid(draft, seat, debt.creditorSeat, debt.tileId, debt.amountDue);
+    } else {
+      offerRivalBuyout(draft, seat, debt.tileId, debt.amountDue);
+    }
     return;
   }
   player.cash -= debt.amountDue;
+  const changes: MoneyChange[] = [
+    { seat, label: debt.cardTitle ? `Card loss · ${debt.cardTitle}` : "Card loss", amount: -debt.amountDue },
+  ];
+  const lines = ["The loss is paid in full after selling assets."];
+  for (const credit of debt.cardCreditors ?? []) {
+    const recipient = getPlayer(draft, credit.seat);
+    const gained = gainCash(recipient, credit.amount);
+    if (gained > 0) {
+      changes.push({
+        seat: credit.seat,
+        label: debt.cardTitle ? `Venture card · ${debt.cardTitle}` : "Card payment",
+        amount: gained,
+      });
+    }
+    lines.push(`${recipient.name} receives ${credit.amount} G.`);
+  }
   logEntry(
     draft,
     "venture",
     `“${debt.cardTitle ?? "Loss"}”: ${player.name} pays ${debt.amountDue} G.`,
-    {
-      lines: ["The loss is paid in full after selling assets."],
-      changes: [{ seat, label: debt.cardTitle ? `Card loss · ${debt.cardTitle}` : "Card loss", amount: -debt.amountDue }],
-    },
+    { lines, changes },
   );
   finishTurn(draft);
 }
@@ -308,18 +459,20 @@ export function offerRivalBuyout(draft: GameState, seat: number, tileId: string,
   const tile = requireTile(draft.board, tileId);
   const shopState = draft.shopStates[tileId];
   const player = getPlayer(draft, seat);
-  if (!tile.shop || !shopState || shopState.owner === null || shopState.owner === seat) {
+  const isPlotBuilding = tile.type === "plot" && shopState?.building != null;
+  if (!isPropertyTile(tile) || !shopState || shopState.owner === null || shopState.owner === seat || (tile.type === "shop" && !tile.shop) || (tile.type === "plot" && !isPlotBuilding)) {
     finishTurn(draft);
     return;
   }
-  const extra = shopState.extraValue ?? 0;
-  const value = shopValue(tile.shop, shopState.invested, extra);
-  const cost = forceBuyCostOf(tile.shop, shopState.invested, extra);
+  const value = propertyValue(tile, shopState);
+  const cost = value * GAME_RULES.forceBuy.multiplier;
   if (player.cash < cost) {
     finishTurn(draft);
     return;
   }
+  const shop = propertyShop(tile, shopState);
   const owner = getPlayer(draft, shopState.owner);
+  const name = propertyDisplayName(tile, shopState);
   const sellerCut = Math.min(cost, value * GAME_RULES.forceBuy.sellerMultiplier);
   const bankCut = cost - sellerCut;
   draft.phase = "rivalBuyout";
@@ -333,10 +486,12 @@ export function offerRivalBuyout(draft: GameState, seat: number, tileId: string,
   logEntry(
     draft,
     "shop",
-    `The fee is paid. ${player.name} may now buy out ${tile.shop.name} from ${owner.name} for ${cost} G, or decline.`,
+    `The fee is paid. ${player.name} may now buy out ${name} from ${owner.name} for ${cost} G, or decline.`,
     {
       lines: [
-        `Shop value ${value} G · level ${shopLevel(tile.shop, shopState.invested)}. Buyout = ${GAME_RULES.forceBuy.multiplier} × value = ${cost} G.`,
+        shop
+          ? `Property value ${value} G · level ${shopLevel(shop, shopState.invested)}. Buyout = ${GAME_RULES.forceBuy.multiplier} × value = ${cost} G.`
+          : `Property value ${value} G. Buyout = ${GAME_RULES.forceBuy.multiplier} × value = ${cost} G.`,
         `${owner.name} receives ${sellerCut} G (${GAME_RULES.forceBuy.sellerMultiplier} × value); the Bank keeps ${bankCut} G.`,
         `Cash after the fee: ${player.cash} G.`,
       ],
@@ -361,6 +516,373 @@ function checkDebtStatus(draft: GameState, seat: number): void {
       cardTitle: debt.cardTitle,
     });
   }
+}
+
+/** Pays a cost from cash and automatically sells stocks for any shortfall. */
+export function payWithAutoStocks(
+  draft: GameState,
+  player: PlayerState,
+  cost: number,
+  label: string,
+): { lines: string[]; changes: MoneyChange[] } {
+  const shortfall = Math.max(0, cost - player.cash);
+  const autoSales: { districtId: string; shares: number; price: number; proceeds: number }[] = [];
+  if (shortfall > 0) {
+    let remaining = shortfall;
+    for (const district of draft.board.districts) {
+      if (remaining <= 0) break;
+      const held = player.shares[district.id] ?? 0;
+      if (held <= 0) continue;
+      const price = calculateStockPrice(draft, district.id);
+      const shares = Math.min(held, Math.ceil(remaining / Math.max(1, price)));
+      if (shares <= 0) continue;
+      const proceeds = shares * price;
+      autoSales.push({ districtId: district.id, shares, price, proceeds });
+      remaining -= proceeds;
+    }
+  }
+  player.cash -= cost;
+  const changes: MoneyChange[] = [];
+  const lines: string[] = [];
+  for (const sale of autoSales) {
+    const districtName = findDistrict(draft.board, sale.districtId)?.name ?? sale.districtId;
+    player.shares[sale.districtId] = (player.shares[sale.districtId] ?? 0) - sale.shares;
+    const gained = gainCash(player, sale.proceeds);
+    changes.push({
+      seat: player.seat,
+      label: `Auto-sold ${sale.shares} ${districtName} share${sale.shares === 1 ? "" : "s"}`,
+      amount: gained,
+    });
+    lines.push(`${districtName}: sold ${sale.shares} share${sale.shares === 1 ? "" : "s"} at ${sale.price} G each for ${sale.proceeds} G.`);
+  }
+  for (const sale of autoSales) {
+    if (sale.shares < GAME_RULES.stocks.tradeImpactShares) continue;
+    const move = moveStockPrice(draft, sale.districtId, sale.shares, "sell", sale.price);
+    if (move) {
+      const districtName = findDistrict(draft.board, sale.districtId)?.name ?? sale.districtId;
+      lines.push(`${districtName} share price falls from ${move.before} G to ${move.after} G after the 10+ share sale.`);
+    }
+  }
+  if (autoSales.length > 0) {
+    const total = autoSales.reduce((sum, sale) => sum + sale.proceeds, 0);
+    lines.unshift(`Automatically sold stocks worth ${total} G to help pay ${cost} G for ${label}.`);
+  }
+  return { lines, changes };
+}
+
+export function buildPlotOnTile(
+  draft: GameState,
+  tileId: string,
+  seat: number,
+  building: PlotBuildingId,
+): void {
+  const tile = requireTile(draft.board, tileId);
+  if (tile.type !== "plot") throw new Error(`Tile ${tileId} is not a plot`);
+  draft.shopStates[tileId] = {
+    owner: seat,
+    invested: 0,
+    extraValue: 0,
+    building,
+    buildingLevel: 0,
+    toll: GAME_RULES.vacantPlot.checkpoint.startToll,
+  };
+}
+
+export function renovatePlotProperty(
+  draft: GameState,
+  seat: number,
+  tileId: string,
+  building: PlotBuildingId,
+): { oldName: string; newName: string; refund: number; cost: number } {
+  const player = getPlayer(draft, seat);
+  const tile = requireTile(draft.board, tileId);
+  const state = draft.shopStates[tileId];
+  if (tile.type !== "plot" || !state || state.owner !== seat || !state.building) {
+    throw new Error(`Plot ${tileId} is not owned by seat ${seat}`);
+  }
+  const { buildCosts, renovationSalePercent } = GAME_RULES.vacantPlot;
+  const oldName = PLOT_BUILDINGS[state.building].name;
+  const oldValue = plotBuildingValue(state);
+  const refund = Math.floor((oldValue * renovationSalePercent) / 100);
+  const cost = buildCosts[building];
+  player.cash += refund;
+  player.cash -= cost;
+  state.building = building;
+  state.invested = 0;
+  state.extraValue = 0;
+  state.buildingLevel = 0;
+  state.toll = GAME_RULES.vacantPlot.checkpoint.startToll;
+  const newName = PLOT_BUILDINGS[building].name;
+  logEntry(draft, "shop", `${player.name} renovates ${oldName} into a ${newName} for ${cost} G.`, {
+    lines: [
+      `Old building sold to the Bank for ${refund} G (${renovationSalePercent}% of its ${oldValue} G value).`,
+      `New building cost ${cost} G. Net cash change: ${refund - cost >= 0 ? "+" : ""}${refund - cost} G.`,
+      `Checkpoint toll and Circus level reset on the new building.`,
+    ],
+    changes: [
+      { seat, label: `Sold ${oldName} to the Bank`, amount: refund },
+      { seat, label: `Built ${newName}`, amount: -cost },
+    ],
+  });
+  return { oldName, newName, refund, cost };
+}
+
+/** Opens the shop-target picker after an owner lands on a Checkpoint or 3-Star Shop. */
+export function openInvestTarget(draft: GameState, sourceTileId: string): void {
+  const seat = draft.activeSeat;
+  const player = getPlayer(draft, seat);
+  const source = requireTile(draft.board, sourceTileId);
+  const targets = ownedShopTiles(draft, seat).filter((tile) => calculateMaxInvestment(draft, seat, tile.id) > 0);
+  if (targets.length === 0) {
+    logEntry(
+      draft,
+      "shop",
+      `${player.name} visits ${propertyDisplayName(source, draft.shopStates[sourceTileId])}, but has no owned shop with capital room and cash to invest right now.`,
+    );
+    finishTurn(draft);
+    return;
+  }
+  draft.phase = "investTarget";
+  draft.pending = { type: "investTarget", sourceTileId };
+  logEntry(
+    draft,
+    "shop",
+    `${player.name} visits ${propertyDisplayName(source, draft.shopStates[sourceTileId])} and may invest in any shop they own.`,
+    { lines: [`Eligible shops: ${targets.map((tile) => propertyDisplayName(tile, draft.shopStates[tile.id])).join(", ")}.`] },
+  );
+}
+
+type StartAuctionOptions = {
+  kind: AuctionKind;
+  tileId: string;
+  sellerSeat: number;
+  startingBid: number;
+  cardTitle?: string | null;
+  resumePhase?: "awaitDirection" | "awaitRoll";
+  resumeDebt?: DebtPending | null;
+};
+
+function auctionBidderOrder(draft: GameState, sellerSeat: number): number[] {
+  const count = draft.players.length;
+  const order: number[] = [];
+  for (let offset = 1; offset < count; offset += 1) {
+    const seat = (sellerSeat + offset) % count;
+    if (!draft.players[seat]?.bankrupt) order.push(seat);
+  }
+  return order;
+}
+
+export function startAuction(draft: GameState, options: StartAuctionOptions): void {
+  const tile = requireTile(draft.board, options.tileId);
+  const state = draft.shopStates[options.tileId];
+  const name = propertyDisplayName(tile, state);
+  const bidders = auctionBidderOrder(draft, options.sellerSeat);
+  const pending: AuctionPending = {
+    type: "auction",
+    kind: options.kind,
+    tileId: options.tileId,
+    sellerSeat: options.sellerSeat,
+    startingBid: options.startingBid,
+    currentBid: options.startingBid,
+    highBidderSeat: null,
+    activeBidders: bidders,
+    currentBidderSeat: bidders[0] ?? null,
+    ...(options.cardTitle ? { cardTitle: options.cardTitle } : {}),
+    ...(options.resumePhase ? { resumePhase: options.resumePhase } : {}),
+    ...(options.resumeDebt ? { resumeDebt: options.resumeDebt } : {}),
+  };
+  const contextText =
+    options.kind === "voluntary"
+      ? `${getPlayer(draft, options.sellerSeat).name} puts ${name} up for auction.`
+      : options.kind === "card"
+        ? `“${options.cardTitle ?? "Forced Auction"}”: ${getPlayer(draft, options.sellerSeat).name} must auction ${name}.`
+        : `Foreclosure auction: ${name} is offered to the highest bidder for the Bank.`;
+  logEntry(draft, "shop", contextText, {
+    lines: [
+      `Starting bid: ${options.startingBid} G. Bids rise in ${GAME_RULES.auction.bidIncrement} G steps.`,
+      bidders.length > 0
+        ? `Bidders in order: ${bidders.map((seat) => getPlayer(draft, seat).name).join(", ")}.`
+        : "No other solvent player can bid.",
+      options.kind === "debt"
+        ? "The winning bid is paid to the Bank. If no one bids, the property stays unowned at its base state."
+        : "The winner pays the seller. If no one bids, the Bank buys it at the starting bid and it resets to its base state.",
+    ],
+  });
+  if (bidders.length === 0) {
+    finalizeAuction(draft, pending, null);
+    return;
+  }
+  draft.phase = "auction";
+  draft.pending = pending;
+  draft.activeSeat = bidders[0] as number;
+  logEntry(
+    draft,
+    "turn",
+    `${getPlayer(draft, bidders[0] as number).name} may bid ${options.startingBid + GAME_RULES.auction.bidIncrement} G or pass.`,
+  );
+}
+
+export function finalizeAuction(
+  draft: GameState,
+  pending: AuctionPending,
+  winnerSeat: number | null,
+): void {
+  const tile = requireTile(draft.board, pending.tileId);
+  const seller = getPlayer(draft, pending.sellerSeat);
+  const name = propertyDisplayName(tile, draft.shopStates[pending.tileId]);
+  draft.pending = null;
+  draft.activeSeat = pending.sellerSeat;
+  const changes: MoneyChange[] = [];
+  if (winnerSeat !== null) {
+    const buyer = getPlayer(draft, winnerSeat);
+    const price = pending.currentBid;
+    const payment = payWithAutoStocks(draft, buyer, price, name);
+    if (payment.lines.length > 0) {
+      logEntry(draft, "stock", `${buyer.name} sells stocks to cover the ${price} G winning bid.`, { lines: payment.lines, changes: payment.changes });
+    }
+    draft.shopStates[pending.tileId] = { ...(draft.shopStates[pending.tileId] ?? { owner: null, invested: 0 }), owner: winnerSeat };
+    changes.push({ seat: winnerSeat, label: `Auction purchase · ${name}`, amount: -price });
+    if (pending.kind !== "debt") {
+      const gained = gainCash(seller, price);
+      changes.push({ seat: seller.seat, label: `Auction sale · ${name}`, amount: gained });
+    }
+    const headline =
+      pending.kind === "voluntary"
+        ? `${buyer.name} wins ${name} at auction for ${price} G.`
+        : pending.kind === "card"
+          ? `“${pending.cardTitle ?? "Forced Auction"}”: ${buyer.name} wins ${name} for ${price} G.`
+          : `Foreclosure auction: ${buyer.name} buys ${name} for ${price} G for the Bank.`;
+    logEntry(draft, "shop", headline, {
+      lines: [
+        pending.kind === "debt"
+          ? `The winning bid of ${price} G goes to the Bank.`
+          : `${seller.name} receives the full ${price} G winning bid.`,
+        tile.districtId
+          ? `${findDistrict(draft.board, tile.districtId)?.name ?? "District"} share price is now ${calculateStockPrice(draft, tile.districtId)} G.`
+          : `Property value is ${propertyValue(tile, draft.shopStates[pending.tileId])} G.`,
+      ],
+      changes,
+    });
+  } else if (pending.kind !== "debt") {
+    const startingBid = pending.startingBid;
+    const gained = gainCash(seller, startingBid);
+    changes.push({ seat: seller.seat, label: `Bank purchase · ${name}`, amount: gained });
+    resetPropertyState(draft, pending.tileId);
+    logEntry(
+      draft,
+      "shop",
+      pending.kind === "card"
+        ? `“${pending.cardTitle ?? "Forced Auction"}”: no one bids, so the Bank buys ${name} for ${startingBid} G.`
+        : `No one bids for ${name}, so the Bank buys it for ${startingBid} G.`,
+      {
+        lines: [`The property resets to its base state. ${seller.name} receives ${startingBid} G.`],
+        changes,
+      },
+    );
+  } else {
+    logEntry(draft, "shop", `No one bids for ${name} at foreclosure. It stays unowned at its base state.`);
+  }
+
+  if (pending.resumeDebt) {
+    draft.phase = "debt";
+    draft.pending = pending.resumeDebt;
+    draft.activeSeat = pending.sellerSeat;
+    checkDebtStatus(draft, pending.sellerSeat);
+    return;
+  }
+  if (pending.kind === "card") {
+    draft.activeSeat = pending.sellerSeat;
+    finishTurn(draft);
+    return;
+  }
+  draft.activeSeat = pending.sellerSeat;
+  draft.phase = pending.resumePhase ?? "awaitRoll";
+}
+
+export function placeAuctionBid(draft: GameState, seat: number): void {
+  const pending = draft.pending;
+  if (!pending || pending.type !== "auction" || pending.currentBidderSeat !== seat) {
+    throw new Error("It is not this seat's turn to bid");
+  }
+  const tile = requireTile(draft.board, pending.tileId);
+  const name = propertyDisplayName(tile, draft.shopStates[pending.tileId]);
+  pending.currentBid = pending.currentBid + GAME_RULES.auction.bidIncrement;
+  pending.highBidderSeat = seat;
+  const bidder = getPlayer(draft, seat);
+  logEntry(draft, "shop", `${bidder.name} bids ${pending.currentBid} G for ${name}.`);
+  if (pending.activeBidders.length <= 1) {
+    finalizeAuction(draft, pending, seat);
+    return;
+  }
+  const index = pending.activeBidders.indexOf(seat);
+  const next = pending.activeBidders[(index + 1) % pending.activeBidders.length] as number;
+  pending.currentBidderSeat = next;
+  draft.activeSeat = next;
+  logEntry(
+    draft,
+    "turn",
+    `${getPlayer(draft, next).name} may bid ${pending.currentBid + GAME_RULES.auction.bidIncrement} G or pass.`,
+  );
+}
+
+export function passAuction(draft: GameState, seat: number): void {
+  const pending = draft.pending;
+  if (!pending || pending.type !== "auction" || pending.currentBidderSeat !== seat) {
+    throw new Error("It is not this seat's turn to bid");
+  }
+  const tile = requireTile(draft.board, pending.tileId);
+  const name = propertyDisplayName(tile, draft.shopStates[pending.tileId]);
+  logEntry(draft, "shop", `${getPlayer(draft, seat).name} passes on ${name}.`);
+  const index = pending.activeBidders.indexOf(seat);
+  if (index >= 0) pending.activeBidders.splice(index, 1);
+  if (pending.activeBidders.length === 0) {
+    finalizeAuction(draft, pending, null);
+    return;
+  }
+  if (
+    pending.highBidderSeat !== null &&
+    pending.activeBidders.length === 1 &&
+    pending.activeBidders[0] === pending.highBidderSeat
+  ) {
+    finalizeAuction(draft, pending, pending.highBidderSeat);
+    return;
+  }
+  const next = pending.activeBidders[index % pending.activeBidders.length] as number;
+  pending.currentBidderSeat = next;
+  draft.activeSeat = next;
+  logEntry(
+    draft,
+    "turn",
+    `${getPlayer(draft, next).name} may bid ${pending.currentBid + GAME_RULES.auction.bidIncrement} G or pass.`,
+  );
+}
+
+/** Debt sale of a shop: seller gets 75%, the Bank auctions the base shop, then debt continues. */
+export function forecloseShopForDebt(draft: GameState, seat: number, tileId: string): void {
+  const pending = draft.pending;
+  if (!pending || pending.type !== "debt") throw new Error("No debt is open");
+  const player = getPlayer(draft, seat);
+  const tile = requireTile(draft.board, tileId);
+  const state = draft.shopStates[tileId];
+  if (tile.type !== "shop" || !tile.shop || !state || state.owner !== seat) {
+    throw new Error(`Shop ${tileId} is not owned by seat ${seat}`);
+  }
+  const value = shopValue(tile.shop, state.invested, state.extraValue ?? 0);
+  const sale = Math.floor((value * GAME_RULES.auction.forcedSalePercent) / 100);
+  const name = tile.shop.name;
+  resetPropertyState(draft, tileId);
+  gainCash(player, sale);
+  logEntry(draft, "shop", `${player.name} sells ${name} to the Bank for ${sale} G (75% of its ${value} G value) to cover a debt.`, {
+    lines: [`${name} resets to its base state and is auctioned. The Bank keeps the winning bid.`],
+    changes: [{ seat, label: `Debt sale · ${name}`, amount: sale }],
+  });
+  startAuction(draft, {
+    kind: "debt",
+    tileId,
+    sellerSeat: seat,
+    startingBid: tile.shop.basePrice,
+    resumeDebt: pending,
+  });
 }
 
 /**
@@ -417,17 +939,56 @@ export function liquidateStock(draft: GameState, seat: number, districtId: strin
 }
 
 /** Sells a shop back to the bank while in debt. Caller has validated ownership. */
+/** Clears a property tile back to its base state (unowned shop or vacant plot). */
+export function resetPropertyState(draft: GameState, tileId: string): void {
+  const tile = requireTile(draft.board, tileId);
+  if (tile.type === "plot") {
+    draft.shopStates[tileId] = {
+      owner: null,
+      invested: 0,
+      extraValue: 0,
+      building: null,
+      buildingLevel: 0,
+      toll: GAME_RULES.vacantPlot.checkpoint.startToll,
+    };
+  } else {
+    draft.shopStates[tileId] = { owner: null, invested: 0 };
+  }
+}
+
+/** Sells a shop or plot building back to the Bank while in debt. Caller has validated ownership. */
 export function liquidateShop(draft: GameState, seat: number, tileId: string): void {
   const player = getPlayer(draft, seat);
   const tile = requireTile(draft.board, tileId);
   const state = draft.shopStates[tileId];
+  if (!state || state.owner !== seat) throw new Error(`Property ${tileId} is not owned by seat ${seat}`);
+  const ratio = GAME_RULES.sale.numerator / GAME_RULES.sale.denominator;
+  if (tile.type === "plot") {
+    if (!state.building) throw new Error(`Plot ${tileId} has no building to sell`);
+    const name = propertyDisplayName(tile, state);
+    const value = plotBuildingValue(state);
+    const sale = Math.floor(value * ratio);
+    resetPropertyState(draft, tileId);
+    gainCash(player, sale);
+    logEntry(
+      draft,
+      "shop",
+      `${player.name} sells ${name} back to the Bank for ${sale} G (75% of its ${value} G value).`,
+      {
+        lines: [`${name} is removed and the tile becomes a vacant plot.`],
+        changes: [{ seat, label: `Sold ${name} to the bank`, amount: sale }],
+      },
+    );
+    checkDebtStatus(draft, seat);
+    return;
+  }
   const district = tile.districtId ? findDistrict(draft.board, tile.districtId) : undefined;
-  if (!tile.shop || !state || state.owner !== seat) throw new Error(`Shop ${tileId} is not owned by seat ${seat}`);
+  if (!tile.shop) throw new Error(`Shop ${tileId} is not owned by seat ${seat}`);
   const extraValue = state.extraValue ?? 0;
   const value = shopValue(tile.shop, state.invested, extraValue);
   const sale = shopSaleValue(tile.shop, state.invested, extraValue);
   const levelBefore = shopLevel(tile.shop, state.invested);
-  draft.shopStates[tileId] = { owner: null, invested: 0 };
+  resetPropertyState(draft, tileId);
   gainCash(player, sale);
   const districtName = district?.name ?? "District";
   logEntry(
@@ -464,10 +1025,10 @@ export function bankruptPlayer(draft: GameState, seat: number, origin: DebtOrigi
 
   let shopsCleared = 0;
   for (const tile of draft.board.tiles) {
-    if (tile.type !== "shop") continue;
+    if (!isPropertyTile(tile)) continue;
     const state = draft.shopStates[tile.id];
     if (state?.owner === seat) {
-      draft.shopStates[tile.id] = { owner: null, invested: 0 };
+      resetPropertyState(draft, tile.id);
       shopsCleared += 1;
     }
   }
@@ -500,7 +1061,7 @@ export function bankruptPlayer(draft: GameState, seat: number, origin: DebtOrigi
     );
   }
   lines.push(
-    `Shops reset to unowned and stocks are lost (${shopsCleared} shop${shopsCleared === 1 ? "" : "s"}, ${sharesCleared} share${sharesCleared === 1 ? "" : "s"} cleared).`,
+    `Properties reset to unowned and stocks are lost (${shopsCleared} propert${shopsCleared === 1 ? "y" : "ies"}, ${sharesCleared} share${sharesCleared === 1 ? "" : "s"} cleared).`,
   );
   draft.pending = null;
   logEntry(draft, "bankrupt", `${player.name} is bankrupt and leaves the game.`, { lines, changes });
@@ -745,14 +1306,18 @@ function buildVenturePending(
       options = owned.map((tile) => tile.id);
       break;
     }
+    case "auction-shop": {
+      choiceKind = "shop";
+      options = ownedPropertyTiles(draft, seat).map((tile) => tile.id);
+      break;
+    }
     case "invest-capital": {
       optional = true;
       choiceKind = "shop";
       options = owned
         .filter((tile) => {
-          if (!tile.shop) return false;
           const state = draft.shopStates[tile.id];
-          if (!state) return false;
+          if (!state || !propertyShop(tile, state)) return false;
           const room = shopInvestmentRoom(draft, tile.id, seat);
           if (room < 1) return false;
           if (effect.bankFunded) return true;
@@ -780,25 +1345,25 @@ type ShopValueChange = { tileId: string; name: string; before: number; after: nu
 function growShop(draft: GameState, tileId: string, percent: number): ShopValueChange | null {
   const tile = requireTile(draft.board, tileId);
   const state = draft.shopStates[tileId];
-  const shop = tile.shop;
+  const shop = propertyShop(tile, state);
   if (!shop || !state) return null;
   const extra = state.extraValue ?? 0;
   const before = shopValue(shop, state.invested, extra);
   const after = Math.max(1, Math.round((before * (100 + percent)) / 100));
   state.extraValue = extra + (after - before);
-  return { tileId, name: shop.name, before, after };
+  return { tileId, name: propertyDisplayName(tile, state), before, after };
 }
 
 function shrinkShop(draft: GameState, tileId: string, percent: number): ShopValueChange | null {
   const tile = requireTile(draft.board, tileId);
   const state = draft.shopStates[tileId];
-  const shop = tile.shop;
+  const shop = propertyShop(tile, state);
   if (!shop || !state) return null;
   const extra = state.extraValue ?? 0;
   const before = shopValue(shop, state.invested, extra);
   const after = Math.max(1, Math.round((before * (100 - percent)) / 100));
   state.extraValue = extra + (after - before);
-  return { tileId, name: shop.name, before, after };
+  return { tileId, name: propertyDisplayName(tile, state), before, after };
 }
 
 /** Changes the value of every owned shop in the list. Unowned shops are skipped. */
@@ -810,9 +1375,8 @@ function changeShops(
 ): ShopValueChange[] {
   const changes: ShopValueChange[] = [];
   for (const tile of tiles) {
-    if (!tile.shop) continue;
     const state = draft.shopStates[tile.id];
-    if (!state || state.owner === null) continue;
+    if (!state || !propertyShop(tile, state) || state.owner === null) continue;
     const change = direction === "grow" ? growShop(draft, tile.id, percent) : shrinkShop(draft, tile.id, percent);
     if (change) changes.push(change);
   }
@@ -835,6 +1399,55 @@ function randomDistrictId(draft: GameState): string {
   const picked = districts[randomInt(draft.secret as RngHolder, districts.length)];
   if (!picked) throw new Error("The board has no districts");
   return picked.id;
+}
+
+function firstPlaceSeats(draft: GameState): number[] {
+  const seats = solventSeats(draft);
+  const worths = seats.map((seat) => calculateNetWorth(draft, seat));
+  const best = Math.max(...worths);
+  return seats.filter((_, index) => worths[index] === best);
+}
+
+function lastPlaceSeats(draft: GameState): number[] {
+  const seats = solventSeats(draft);
+  const worths = seats.map((seat) => calculateNetWorth(draft, seat));
+  const worst = Math.min(...worths);
+  return seats.filter((_, index) => worths[index] === worst);
+}
+
+function randomTileIdExcept(draft: GameState, excludeId: string): string {
+  const tiles = draft.board.tiles.filter((tile) => tile.id !== excludeId);
+  if (tiles.length === 0) return excludeId;
+  const picked = tiles[randomInt(draft.secret as RngHolder, tiles.length)];
+  return picked ? picked.id : excludeId;
+}
+
+/** Moves ready cash from other seats to the active player, limited to each payer's cash. */
+function collectFromSeats(
+  draft: GameState,
+  seat: number,
+  targets: number[],
+  amountFor: (target: PlayerState) => number,
+  label: string,
+): { changes: MoneyChange[]; lines: string[]; total: number } {
+  const player = getPlayer(draft, seat);
+  const changes: MoneyChange[] = [];
+  const lines: string[] = [];
+  let total = 0;
+  for (const targetSeat of targets) {
+    const target = getPlayer(draft, targetSeat);
+    const due = Math.max(0, amountFor(target));
+    const paid = Math.min(target.cash, due);
+    if (paid > 0) {
+      target.cash -= paid;
+      const gained = gainCash(player, paid);
+      total += gained;
+      changes.push({ seat: targetSeat, label, amount: -paid });
+      if (gained > 0) changes.push({ seat, label, amount: gained });
+    }
+    lines.push(`${target.name} pays ${paid} G${paid < due ? " (all of their ready cash)" : ""}.`);
+  }
+  return { changes, lines, total };
 }
 
 function sharesMarketValue(draft: GameState, seat: number): number {
@@ -1369,27 +1982,57 @@ export function resolveVentureCard(draft: GameState, card: VentureCard, choice: 
       }
       const tile = requireTile(draft.board, choice);
       const state = draft.shopStates[choice];
-      if (!tile.shop || !state || state.owner !== seat) {
+      const shop = propertyShop(tile, state);
+      if (!shop || !state || state.owner !== seat) {
         throw new Error("The chosen shop cannot be sold with this card.");
       }
       const extra = state.extraValue ?? 0;
-      const value = shopValue(tile.shop, state.invested, extra);
-      const payout = ventureSellShopPayout(tile.shop, state.invested, extra, effect.payout);
-      draft.shopStates[choice] = { owner: null, invested: 0 };
+      const value = shopValue(shop, state.invested, extra);
+      const payout = ventureSellShopPayout(shop, state.invested, extra, effect.payout);
+      const name = propertyDisplayName(tile, state);
+      resetPropertyState(draft, choice);
       const gained = gainCash(player, payout);
       const lines = [
-        `Shop value ${value} G; payout ${payout} G (${sellPayoutWords(effect.payout, value)}).`,
-        `${tile.shop.name} becomes unowned at its base value.`,
+        `Property value ${value} G; payout ${payout} G (${sellPayoutWords(effect.payout, value)}).`,
+        `${name} becomes unowned at its base state.`,
       ];
       if (tile.districtId) {
         const district = findDistrict(draft.board, tile.districtId);
         lines.push(`${district?.name ?? "District"} stock price is now ${calculateStockPrice(draft, tile.districtId)} G.`);
       }
-      logEntry(draft, "shop", `“${card.title}”: ${player.name} sells ${tile.shop.name} to the Bank for ${payout} G.`, {
+      logEntry(draft, "shop", `“${card.title}”: ${player.name} sells ${name} to the Bank for ${payout} G.`, {
         lines,
         changes: gained > 0 ? [{ seat, label: `Venture card · ${card.title}`, amount: gained }] : [],
       });
       finishTurn(draft);
+      return;
+    }
+    case "auction-shop": {
+      const ownedProperties = ownedPropertyTiles(draft, seat);
+      if (!choice) {
+        logEntry(
+          draft,
+          "venture",
+          ownedProperties.length === 0
+            ? `“${card.title}”: ${player.name} owns no property to auction.`
+            : `“${card.title}”: ${player.name} does not auction a property.`,
+        );
+        finishTurn(draft);
+        return;
+      }
+      const tile = requireTile(draft.board, choice);
+      const state = draft.shopStates[choice];
+      if (!isPropertyTile(tile) || !state || state.owner !== seat) {
+        throw new Error("The chosen property cannot be auctioned with this card.");
+      }
+      const value = propertyValue(tile, state);
+      startAuction(draft, {
+        kind: "card",
+        tileId: choice,
+        sellerSeat: seat,
+        startingBid: value * GAME_RULES.auction.cardStartingMultiplier,
+        cardTitle: card.title,
+      });
       return;
     }
     case "buy-shop": {
@@ -1440,9 +2083,11 @@ export function resolveVentureCard(draft: GameState, card: VentureCard, choice: 
       }
       const tile = requireTile(draft.board, choice);
       const state = draft.shopStates[choice];
-      if (!tile.shop || !state || state.owner !== seat) {
+      const shop = propertyShop(tile, state);
+      if (!shop || !state || state.owner !== seat) {
         throw new Error("The chosen shop cannot receive this investment.");
       }
+      const targetName = propertyDisplayName(tile, state);
       if (effect.fee > 0) {
         player.cash -= effect.fee;
         logEntry(draft, "venture", `“${card.title}”: ${player.name} pays ${effect.fee} G to the Bank for the chance to invest.`, {
@@ -1454,7 +2099,7 @@ export function resolveVentureCard(draft: GameState, card: VentureCard, choice: 
         ? Math.min(effect.cap ?? GAME_RULES.investment.turnLimit, shopInvestmentRoom(draft, choice, seat))
         : calculateMaxInvestment(draft, seat, choice);
       if (maxInvestment <= 0) {
-        logEntry(draft, "venture", `“${card.title}”: ${tile.shop.name} has no room for more capital, so the investment cannot be made.`);
+        logEntry(draft, "venture", `“${card.title}”: ${targetName} has no room for more capital, so the investment cannot be made.`);
         finishTurn(draft);
         return;
       }
@@ -1467,12 +2112,12 @@ export function resolveVentureCard(draft: GameState, card: VentureCard, choice: 
         cardTitle: card.title,
         bankFunded,
       };
-      logEntry(draft, "shop", `“${card.title}”: ${bankFunded ? "the Bank may invest" : `${player.name} may invest`} up to ${maxInvestment} G in ${tile.shop.name}.`, {
+      logEntry(draft, "shop", `“${card.title}”: ${bankFunded ? "the Bank may invest" : `${player.name} may invest`} up to ${maxInvestment} G in ${targetName}.`, {
         lines: [
           bankFunded
             ? `Bank-funded investment: your cash is not reduced. Cap from the card: ${effect.cap ?? GAME_RULES.investment.turnLimit} G.`
             : `Cash after the card fee: ${player.cash} G.`,
-          `Shop value ${shopValue(tile.shop, state.invested, state.extraValue ?? 0)} G · level ${shopLevel(tile.shop, state.invested)}.`,
+          `Property value ${shopValue(shop, state.invested, state.extraValue ?? 0)} G · level ${shopLevel(shop, state.invested)}.`,
         ],
       });
       return;
@@ -1825,6 +2470,303 @@ export function resolveVentureCard(draft: GameState, card: VentureCard, choice: 
       finishTurn(draft);
       return;
     }
+    case "gain-roll-from-first": {
+      const roll = rollDie(draft);
+      const leaders = firstPlaceSeats(draft);
+      const drawerLeads = leaders.includes(seat);
+      const targets = drawerLeads ? leaders.filter((candidate) => candidate !== seat) : leaders;
+      const due = roll * effect.perRoll;
+      if (targets.length === 0) {
+        logEntry(draft, "venture", `“${card.title}”: ${player.name} rolls a ${roll}, is alone in first place, and no one pays.`);
+        finishTurn(draft);
+        return;
+      }
+      const collected = collectFromSeats(draft, seat, targets, () => due, `Venture card · ${card.title}`);
+      logEntry(
+        draft,
+        "venture",
+        `“${card.title}”: ${player.name} rolls a ${roll}. First-place players pay ${due} G each, and ${player.name} receives ${collected.total} G.`,
+        {
+          lines: [`${roll} × ${effect.perRoll} G = ${due} G from each first-place player.`, ...collected.lines],
+          changes: collected.changes,
+        },
+      );
+      finishTurn(draft);
+      return;
+    }
+    case "gain-roll-from-all": {
+      const roll = rollDie(draft);
+      const due = roll * effect.perRoll;
+      const targets = solventSeats(draft).filter((candidate) => candidate !== seat);
+      const collected = collectFromSeats(draft, seat, targets, () => due, `Venture card · ${card.title}`);
+      logEntry(
+        draft,
+        "venture",
+        `“${card.title}”: ${player.name} rolls a ${roll}. Every other player pays ${due} G, and ${player.name} receives ${collected.total} G.`,
+        {
+          lines: [`${roll} × ${effect.perRoll} G = ${due} G from each other player.`, ...collected.lines],
+          changes: collected.changes,
+        },
+      );
+      finishTurn(draft);
+      return;
+    }
+    case "give-gold-all": {
+      const targets = solventSeats(draft).filter((candidate) => candidate !== seat);
+      const total = targets.length * effect.amount;
+      if (targets.length === 0) {
+        logEntry(draft, "venture", `“${card.title}”: ${player.name} has no other active players to pay.`);
+        finishTurn(draft);
+        return;
+      }
+      if (player.cash < total) {
+        logEntry(
+          draft,
+          "venture",
+          `“${card.title}”: ${player.name} must give every other player ${effect.amount} G (${total} G total) but has only ${player.cash} G.`,
+        );
+        enterDebt(draft, seat, {
+          reason: "loss",
+          amountDue: total,
+          creditorSeat: null,
+          tileId: null,
+          cardTitle: card.title,
+          cardCreditors: targets.map((targetSeat) => ({ seat: targetSeat, amount: effect.amount })),
+        });
+        return;
+      }
+      player.cash -= total;
+      const changes: MoneyChange[] = [{ seat, label: `Venture card · ${card.title}`, amount: -total }];
+      for (const targetSeat of targets) {
+        const target = getPlayer(draft, targetSeat);
+        const gained = gainCash(target, effect.amount);
+        if (gained > 0) changes.push({ seat: targetSeat, label: `Venture card · ${card.title}`, amount: gained });
+      }
+      logEntry(
+        draft,
+        "venture",
+        `“${card.title}”: ${player.name} gives every other player ${effect.amount} G (${total} G total).`,
+        { lines: [`${targets.length} × ${effect.amount} G = ${total} G.`], changes },
+      );
+      finishTurn(draft);
+      return;
+    }
+    case "roll-pay-last": {
+      const roll = rollDie(draft);
+      const last = lastPlaceSeats(draft);
+      if (last.includes(seat)) {
+        logEntry(draft, "venture", `“${card.title}”: ${player.name} rolls a ${roll} but is in last place, so pays nothing.`);
+        finishTurn(draft);
+        return;
+      }
+      const amountEach = roll * effect.perRoll;
+      const total = amountEach * last.length;
+      const recipients = last.map((targetSeat) => ({ seat: targetSeat, amount: amountEach }));
+      if (player.cash < total) {
+        logEntry(
+          draft,
+          "venture",
+          `“${card.title}”: ${player.name} rolls a ${roll} and must pay ${total} G to last place but has only ${player.cash} G.`,
+        );
+        enterDebt(draft, seat, {
+          reason: "loss",
+          amountDue: total,
+          creditorSeat: null,
+          tileId: null,
+          cardTitle: card.title,
+          cardCreditors: recipients,
+        });
+        return;
+      }
+      player.cash -= total;
+      const changes: MoneyChange[] = [{ seat, label: `Venture card · ${card.title}`, amount: -total }];
+      const lines = [`${roll} × ${effect.perRoll} G = ${amountEach} G to each last-place player.`];
+      for (const recipient of recipients) {
+        const target = getPlayer(draft, recipient.seat);
+        const gained = gainCash(target, recipient.amount);
+        if (gained > 0) changes.push({ seat: recipient.seat, label: `Venture card · ${card.title}`, amount: gained });
+        lines.push(`${target.name} receives ${recipient.amount} G.`);
+      }
+      logEntry(draft, "venture", `“${card.title}”: ${player.name} rolls a ${roll} and pays ${total} G to last place.`, {
+        lines,
+        changes,
+      });
+      finishTurn(draft);
+      return;
+    }
+    case "give-percent-to-last": {
+      const last = lastPlaceSeats(draft);
+      if (last.includes(seat)) {
+        logEntry(draft, "venture", `“${card.title}”: ${player.name} is in last place, so gives nothing.`);
+        finishTurn(draft);
+        return;
+      }
+      const total = Math.floor((player.cash * effect.percent) / 100);
+      const share = Math.floor(total / last.length);
+      const paid = share * last.length;
+      player.cash -= paid;
+      const changes: MoneyChange[] = paid > 0 ? [{ seat, label: `Venture card · ${card.title}`, amount: -paid }] : [];
+      const lines = [
+        `${effect.percent}% of ${player.cash + paid} G = ${total} G (rounded down)${last.length > 1 ? `, split as ${share} G each among ${last.length} tied last-place players.` : "."}`,
+      ];
+      for (const targetSeat of last) {
+        const target = getPlayer(draft, targetSeat);
+        const gained = gainCash(target, share);
+        if (gained > 0) changes.push({ seat: targetSeat, label: `Venture card · ${card.title}`, amount: gained });
+        lines.push(`${target.name} receives ${share} G.`);
+      }
+      logEntry(draft, "venture", `“${card.title}”: ${player.name} gives ${share} G to each last-place player (${paid} G total).`, {
+        lines,
+        changes,
+      });
+      finishTurn(draft);
+      return;
+    }
+    case "gain-percent-from-first": {
+      const leaders = firstPlaceSeats(draft);
+      if (leaders.includes(seat)) {
+        logEntry(draft, "venture", `“${card.title}”: ${player.name} is in first place, so no one pays.`);
+        finishTurn(draft);
+        return;
+      }
+      const collected = collectFromSeats(
+        draft,
+        seat,
+        leaders,
+        (target) => Math.floor((target.cash * effect.percent) / 100),
+        `Venture card · ${card.title}`,
+      );
+      logEntry(
+        draft,
+        "venture",
+        `“${card.title}”: ${player.name} takes ${effect.percent}% of ready cash from each first-place player (${collected.total} G).`,
+        {
+          lines: [`${effect.percent}% of ready cash is rounded down for each payer.`, ...collected.lines],
+          changes: collected.changes,
+        },
+      );
+      finishTurn(draft);
+      return;
+    }
+    case "take-gold-all": {
+      const multiplier = effect.perLevel ? player.level : 1;
+      const due = effect.amount * multiplier;
+      const targets = solventSeats(draft).filter((candidate) => candidate !== seat);
+      const collected = collectFromSeats(draft, seat, targets, () => due, `Venture card · ${card.title}`);
+      logEntry(
+        draft,
+        "venture",
+        `“${card.title}”: ${player.name} takes ${due} G from each other player (${collected.total} G total).`,
+        {
+          lines: [
+            effect.perLevel
+              ? `Level ${player.level} × ${effect.amount} G = ${due} G from each other player.`
+              : `${due} G from each other player.`,
+            ...collected.lines,
+          ],
+          changes: collected.changes,
+        },
+      );
+      finishTurn(draft);
+      return;
+    }
+    case "roll-warp": {
+      const roll = rollDie(draft);
+      if (roll % 2 === 1) {
+        const targetId = randomTileIdExcept(draft, player.position);
+        const target = requireTile(draft.board, targetId);
+        player.position = target.id;
+        if (draft.movement) draft.movement.path.push(target.id);
+        player.directionChoice = true;
+        logEntry(
+          draft,
+          "venture",
+          `“${card.title}”: ${player.name} rolls a ${roll} (odd) and warps to ${describeTile(draft, target.id)}.`,
+          { lines: [`${player.name} may choose direction on their next turn.`] },
+        );
+        resolveLanding(draft, target);
+        return;
+      }
+      const others = solventSeats(draft).filter((candidate) => candidate !== seat);
+      const lines: string[] = [];
+      for (const otherSeat of others) {
+        const other = getPlayer(draft, otherSeat);
+        const from = other.position;
+        const target = requireTile(draft.board, randomTileIdExcept(draft, from));
+        other.position = target.id;
+        other.directionChoice = true;
+        lines.push(`${other.name} warps from ${describeTile(draft, from)} to ${describeTile(draft, target.id)}.`);
+      }
+      logEntry(
+        draft,
+        "venture",
+        `“${card.title}”: ${player.name} rolls a ${roll} (even) and every other player warps to a random tile.`,
+        {
+          lines: [
+            ...(others.length > 0 ? lines : ["No other players warp."]),
+            "No landing effects resolve. Each warped player may choose direction next turn.",
+          ],
+        },
+      );
+      finishTurn(draft);
+      return;
+    }
+    case "warp-others-swap": {
+      const others = solventSeats(draft).filter((candidate) => candidate !== seat);
+      if (others.length < 2) {
+        logEntry(draft, "venture", `“${card.title}”: ${player.name} has fewer than two other players, so no one swaps places.`);
+        finishTurn(draft);
+        return;
+      }
+      const before = others.map((otherSeat) => getPlayer(draft, otherSeat).position);
+      const lines: string[] = [];
+      for (let index = 0; index < others.length; index += 1) {
+        const otherSeat = others[index] as number;
+        const other = getPlayer(draft, otherSeat);
+        const from = before[index] as string;
+        const to = before[(index + 1) % others.length] as string;
+        other.position = to;
+        other.directionChoice = true;
+        lines.push(`${other.name} moves from ${describeTile(draft, from)} to ${describeTile(draft, to)}.`);
+      }
+      logEntry(draft, "venture", `“${card.title}”: all other players swap places in seat order.`, {
+        lines: [...lines, "No landing effects resolve. Each moved player may choose direction next turn."],
+      });
+      finishTurn(draft);
+      return;
+    }
+    case "warp-all-scramble": {
+      const candidates = solventSeats(draft).filter((candidate) => candidate !== seat);
+      if (candidates.length === 0) {
+        logEntry(draft, "venture", `“${card.title}”: ${player.name} has no other player's tile to gather at.`);
+        finishTurn(draft);
+        return;
+      }
+      const anchorSeat = candidates[randomInt(draft.secret as RngHolder, candidates.length)] ?? candidates[0]!;
+      const anchor = getPlayer(draft, anchorSeat);
+      const anchorTileId = anchor.position;
+      const anchorTile = requireTile(draft.board, anchorTileId);
+      const lines = [`${anchor.name} stays at ${describeTile(draft, anchorTileId)}.`];
+      for (const moverSeat of solventSeats(draft)) {
+        if (moverSeat === anchorSeat) continue;
+        const mover = getPlayer(draft, moverSeat);
+        const from = mover.position;
+        mover.position = anchorTileId;
+        mover.directionChoice = true;
+        if (moverSeat === seat && draft.movement) draft.movement.path.push(anchorTileId);
+        lines.push(`${mover.name} warps from ${describeTile(draft, from)} to ${describeTile(draft, anchorTileId)}.`);
+      }
+      logEntry(
+        draft,
+        "venture",
+        `“${card.title}”: every player except ${anchor.name} gathers at ${anchorTile.shop?.name ?? describeTile(draft, anchorTileId)}.`,
+        {
+          lines: [...lines, "No landing effects resolve. Each warped player may choose direction next turn."],
+        },
+      );
+      finishTurn(draft);
+      return;
+    }
     case "warp-others-here": {
       const others = solventSeats(draft).filter((other) => other !== seat);
       for (const otherSeat of others) {
@@ -1853,8 +2795,8 @@ export function resolveVentureCard(draft: GameState, card: VentureCard, choice: 
 function resolveShopLanding(draft: GameState, seat: number, tile: BoardTile): void {
   const player = getPlayer(draft, seat);
   const shopState = draft.shopStates[tile.id];
-  if (!tile.shop || !shopState || !tile.districtId) throw new Error(`Shop tile ${tile.id} is not configured`);
-  const shop = tile.shop;
+  const shop = propertyShop(tile, shopState);
+  if (!shop || !shopState || !tile.districtId) throw new Error(`Shop tile ${tile.id} is not configured`);
   const extraValue = shopState.extraValue ?? 0;
   const district = findDistrict(draft.board, tile.districtId);
   const districtName = district?.name ?? "District";
@@ -1891,6 +2833,10 @@ function resolveShopLanding(draft: GameState, seat: number, tile: BoardTile): vo
   }
 
   if (shopState.owner === seat) {
+    if (tile.type === "plot") {
+      openInvestTarget(draft, tile.id);
+      return;
+    }
     const maxInvestment = calculateMaxInvestment(draft, seat, tile.id);
     if (maxInvestment <= 0) {
       logEntry(
@@ -1925,11 +2871,12 @@ function resolveShopLanding(draft: GameState, seat: number, tile: BoardTile): vo
   }
 
   const owner = getPlayer(draft, shopState.owner);
+  const displayName = propertyDisplayName(tile, shopState);
   if (owner.resting) {
     logEntry(
       draft,
       "shop",
-      `${player.name} lands on ${shop.name}, owned by ${owner.name}, who is resting. No fee is charged.`,
+      `${player.name} lands on ${displayName}, owned by ${owner.name}, who is resting. No fee is charged.`,
     );
     finishTurn(draft);
     return;
@@ -1967,10 +2914,10 @@ function resolveShopLanding(draft: GameState, seat: number, tile: BoardTile): vo
   logEntry(
     draft,
     "shop",
-    `${player.name} lands on ${shop.name}, owned by ${owner.name} (${districtName}). Fee: ${fee} G. Buyout after the fee: ${forceCost} G.`,
+    `${player.name} lands on ${displayName}, owned by ${owner.name} (${districtName}). Fee: ${fee} G. Buyout after the fee: ${forceCost} G.`,
     {
       lines: [
-        `Shop value ${value} G · level ${shopLevel(shop, shopState.invested)} · ${districtOwnership(draft, tile.districtId, owner.seat).ownedShops} of ${totalShops} shops owned in ${districtName}.`,
+        `Property value ${value} G · ${shopLevel(shop, shopState.invested) > 0 ? `level ${shopLevel(shop, shopState.invested)} · ` : ""}${districtOwnership(draft, tile.districtId, owner.seat).ownedShops} of ${totalShops} properties owned in ${districtName}.`,
         ...(discountLine ? [discountLine] : []),
         settlement.dividendPool > 0
           ? `The owner receives the full fee. A ${settlement.dividendPool} G dividend (${settlement.dividendPercent}% of the fee) is paid by the Bank to shareholders. Your own dividend is ${settlement.payerDividend} G, so your net cost is ${settlement.payerNetCost} G.`
@@ -1984,12 +2931,234 @@ function resolveShopLanding(draft: GameState, seat: number, tile: BoardTile): vo
   );
 }
 
+/** Unowned normal shops an Estate Agency owner can afford to buy at base price. */
+export function estateBuyTargets(
+  draft: Pick<GameState, "board" | "players" | "shopStates" | "districts">,
+  seat: number,
+): string[] {
+  const player = getPlayer(draft, seat);
+  const buyingPower = player.cash + sharesMarketValueAll(draft, seat);
+  return draft.board.tiles
+    .filter((tile) => {
+      if (tile.type !== "shop" || !tile.shop) return false;
+      if (draft.shopStates[tile.id]?.owner !== null) return false;
+      return buyingPower >= tile.shop.basePrice;
+    })
+    .map((tile) => tile.id);
+}
+
+function resolveVacantPlotOffer(draft: GameState, seat: number, tile: BoardTile): void {
+  const player = getPlayer(draft, seat);
+  const state = draft.shopStates[tile.id];
+  const shareValue = sharesMarketValueAll(draft, seat);
+  const buyingPower = player.cash + shareValue;
+  const landValue = GAME_RULES.vacantPlot.landValue;
+  if (state?.owner != null || (state?.building != null)) throw new Error(`Plot tile ${tile.id} is not vacant`);
+  if (buyingPower < landValue) {
+    logEntry(
+      draft,
+      "shop",
+      `${player.name} lands on a vacant plot, but ${landValue} G is more than their ${player.cash} G cash and ${shareValue} G stock value.`,
+    );
+    finishTurn(draft);
+    return;
+  }
+  logEntry(
+    draft,
+    "shop",
+    `${player.name} lands on a vacant plot and may buy it for ${landValue} G plus a building, or decline.`,
+    {
+      lines: [
+        `Buildings cost 200 G each, except the 3-Star Shop at ${GAME_RULES.vacantPlot.buildCosts.threeStarShop} G. The price includes the land.`,
+        ...(player.cash < landValue
+          ? [`Cash is ${player.cash} G. Stocks worth ${shareValue} G will be sold automatically to cover a shortfall.`]
+          : []),
+        `Building limits: max 2 each, except Tax Office and 3-Star Shop max 1.`,
+      ],
+    },
+  );
+  draft.phase = "plotOffer";
+  draft.pending = { type: "plotOffer", tileId: tile.id };
+}
+
+function resolvePlotLanding(draft: GameState, seat: number, tile: BoardTile): void {
+  const player = getPlayer(draft, seat);
+  const state = draft.shopStates[tile.id];
+  if (tile.type !== "plot" || !state) throw new Error(`Plot tile ${tile.id} is not configured`);
+  if (state.building === "threeStarShop" && state.owner !== null) {
+    resolveShopLanding(draft, seat, tile);
+    return;
+  }
+  if (state.owner === null || !state.building) {
+    resolveVacantPlotOffer(draft, seat, tile);
+    return;
+  }
+  const owner = getPlayer(draft, state.owner);
+  const name = propertyDisplayName(tile, state);
+  const building = state.building;
+
+  if (state.owner === seat) {
+    switch (building) {
+      case "checkpoint":
+        openInvestTarget(draft, tile.id);
+        return;
+      case "circus": {
+        const level = state.buildingLevel ?? 0;
+        const { fees, upgradeCost, maxUpgrades } = GAME_RULES.vacantPlot.circus;
+        if (level >= maxUpgrades) {
+          logEntry(draft, "shop", `${player.name} visits their fully expanded Circus (fee ${fees[maxUpgrades]} G).`);
+          finishTurn(draft);
+          return;
+        }
+        if (player.cash < upgradeCost) {
+          logEntry(
+            draft,
+            "shop",
+            `${player.name} visits their Circus, but needs ${upgradeCost} G to expand it and has ${player.cash} G.`,
+          );
+          finishTurn(draft);
+          return;
+        }
+        draft.phase = "circusOffer";
+        draft.pending = { type: "circusOffer", tileId: tile.id };
+        logEntry(
+          draft,
+          "shop",
+          `${player.name} visits their Circus (level ${level}, fee ${fees[level]} G) and may pay ${upgradeCost} G to expand it.`,
+          {
+            lines: [
+              `Next level fee: ${fees[level + 1]} G. Maximum ${maxUpgrades} upgrades.`,
+              `Cash: ${player.cash} G. Current property value: ${propertyValue(tile, state)} G.`,
+            ],
+          },
+        );
+        return;
+      }
+      case "home": {
+        const lines = gatherPlayersAtHome(draft, seat, tile.id);
+        logEntry(draft, "move", `${player.name} visits Home and calls every other player to the tile.`, {
+          lines: [...lines, "No landing effects resolve from the move."],
+        });
+        finishTurn(draft);
+        return;
+      }
+      case "balloonport": {
+        draft.phase = "balloonTravel";
+        draft.pending = { type: "balloonTravel", tileId: tile.id };
+        logEntry(draft, "move", `${player.name} visits their Balloonport and may fly to any other tile for free.`, {
+          lines: ["Choose a destination tile. Its landing effect resolves normally."],
+        });
+        return;
+      }
+      case "taxOffice": {
+        const worth = calculateNetWorth(draft, seat);
+        const amount = Math.floor((worth * GAME_RULES.vacantPlot.taxOffice.ownerNetWorthPercent) / 100);
+        const gained = gainCash(player, amount);
+        logEntry(draft, "bank", `${player.name} visits the Tax Office and takes ${amount} G from the Bank (5% of ${worth} G net worth).`, {
+          lines: [`${GAME_RULES.vacantPlot.taxOffice.ownerNetWorthPercent}% of ${worth} G = ${amount} G (rounded down).`],
+          changes: gained > 0 ? [{ seat, label: "Tax Office refund", amount: gained }] : [],
+        });
+        finishTurn(draft);
+        return;
+      }
+      case "estateAgency": {
+        const targets = estateBuyTargets(draft, seat);
+        if (targets.length === 0) {
+          logEntry(draft, "shop", `${player.name} visits the Estate Agency, but no unowned shop is affordable at base price.`);
+          finishTurn(draft);
+          return;
+        }
+        draft.phase = "estateOffer";
+        draft.pending = { type: "estateOffer", tileId: tile.id };
+        logEntry(draft, "shop", `${player.name} visits the Estate Agency and may buy one unowned shop at its base price.`, {
+          lines: [`${targets.length} unowned shop${targets.length === 1 ? "" : "s"} can be bought with cash and stock value. Stocks auto-sell for any shortfall.`],
+        });
+        return;
+      }
+      default:
+        finishTurn(draft);
+        return;
+    }
+  }
+
+  if (owner.resting) {
+    logEntry(draft, "shop", `${player.name} lands on ${name}, owned by ${owner.name}, who is resting. The building has no effect.`);
+    finishTurn(draft);
+    return;
+  }
+  if (building === "estateAgency") {
+    player.resting = true;
+    logEntry(draft, "move", `${player.name} lands on ${owner.name}'s Estate Agency and rests there until their next turn. Their shops charge no fees.`);
+    finishTurn(draft);
+    return;
+  }
+
+  const fee = calculatePlotFee(draft, tile.id, seat);
+  const value = propertyValue(tile, state);
+  const forceCost = value * GAME_RULES.forceBuy.multiplier;
+  const canBuyoutAfterFee = player.cash >= fee && player.cash - fee >= forceCost;
+  draft.phase = "rivalShop";
+  draft.pending = {
+    type: "rivalShop",
+    tileId: tile.id,
+    ownerSeat: owner.seat,
+    fee,
+    forceBuyCost: forceCost,
+  };
+  const lines = [PLOT_BUILDINGS[building].summary];
+  if (building === "checkpoint") {
+    lines.push(`Current toll: ${fee} G. It rises by ${GAME_RULES.vacantPlot.checkpoint.tollStep} G after this visit.`);
+  } else if (building === "circus") {
+    lines.push(`Circus expansion level ${state.buildingLevel ?? 0} of ${GAME_RULES.vacantPlot.circus.maxUpgrades}.`);
+  } else if (building === "home") {
+    lines.push(`Fee = 30 G × owner's level ${owner.level} = ${fee} G. After paying, every other player is called to this Home.`);
+  } else if (building === "balloonport") {
+    lines.push(`Fee = 10% of ${owner.name}'s current salary (${calculateSalary(owner.level, totalShopValue(draft, owner.seat))} G) = ${fee} G.`);
+  } else if (building === "taxOffice") {
+    lines.push(`Fee = 10% of ${player.name}'s net worth (${calculateNetWorth(draft, seat)} G) = ${fee} G, rounded down.`);
+  }
+  lines.push(
+    `Fee: ${fee} G. Buyout after the fee: ${forceCost} G (${GAME_RULES.forceBuy.multiplier} × ${value} G value).`,
+    canBuyoutAfterFee
+      ? `Cash ${player.cash} G covers the fee and the buyout.`
+      : `Cash ${player.cash} G does not cover the buyout after the fee. The fee is still required.`,
+  );
+  logEntry(
+    draft,
+    "shop",
+    `${player.name} lands on ${name}, owned by ${owner.name}. Fee: ${fee} G.`,
+    { lines },
+  );
+}
+
 /** Resolves the landing effect of a tile. Does not run passing effects. */
-function resolveLanding(draft: GameState, tile: BoardTile): void {
+export function resolveLanding(draft: GameState, tile: BoardTile): void {
   const seat = draft.activeSeat;
   const player = getPlayer(draft, seat);
 
   switch (tile.type) {
+    case "boon": {
+      player.commissionPercent = 20;
+      logEntry(
+        draft,
+        "fee",
+        `${player.name} lands on a Boon square and earns a 20% commission from the Bank on fees other players pay until their next turn.`,
+        { lines: ["The Bank pays the commission on top of the full fee. A player never earns commission on their own fee."] },
+      );
+      finishTurn(draft);
+      return;
+    }
+    case "boom": {
+      player.commissionPercent = 50;
+      logEntry(
+        draft,
+        "fee",
+        `${player.name} lands on a Boom square and earns a 50% commission from the Bank on fees other players pay until their next turn.`,
+        { lines: ["The Bank pays the commission on top of the full fee. A player never earns commission on their own fee."] },
+      );
+      finishTurn(draft);
+      return;
+    }
     case "warp": {
       if (!tile.warpTo) throw new Error(`Warp tile ${tile.id} has no target`);
       const target = requireTile(draft.board, tile.warpTo);
@@ -2013,6 +3182,10 @@ function resolveLanding(draft: GameState, tile: BoardTile): void {
     }
     case "shop": {
       resolveShopLanding(draft, seat, tile);
+      return;
+    }
+    case "plot": {
+      resolvePlotLanding(draft, seat, tile);
       return;
     }
     case "suit": {
@@ -2078,7 +3251,33 @@ function takeStep(draft: GameState, exitId: string): void {
           : `${player.name} passes ${suitLabel(tile.suit)}; the ${suitLabel(tile.suit)} suit is already held.`,
       );
     }
-    // Shop, venture, broker, rest, and warp tiles do nothing when passed.
+    if (tile.type === "plot") {
+      const state = draft.shopStates[tile.id];
+      const owner = state?.owner != null ? draft.players[state.owner] : undefined;
+      if (state?.building === "checkpoint" && owner && owner.seat !== player.seat && !owner.bankrupt && !owner.resting) {
+        const fee = state.toll ?? GAME_RULES.vacantPlot.checkpoint.startToll;
+        advanceCheckpointToll(draft, tile.id);
+        const nextToll = state.toll;
+        if (player.cash >= fee) {
+          settleBuildingFee(draft, player.seat, owner.seat, tile.id, fee);
+          logEntry(
+            draft,
+            "move",
+            `${player.name} passes ${owner.name}'s Checkpoint and pays the ${fee} G toll. The next toll is ${nextToll} G.`,
+          );
+        } else {
+          enterDebt(draft, player.seat, {
+            reason: "buildingFee",
+            amountDue: fee,
+            creditorSeat: owner.seat,
+            tileId: tile.id,
+            cardTitle: null,
+            resumeMove: true,
+          });
+        }
+      }
+    }
+    // Shop, most plot buildings, venture, broker, rest, and warp tiles do nothing else when passed.
     return;
   }
 

@@ -306,22 +306,49 @@ describe("debt, liquidation, and bankruptcy", () => {
     draft.shopStates["hr-06"] = { owner: 1, invested: 40 };
 
     let state = draft;
-    const expected: GameAction[] = [
+    const stockSells: GameAction[] = [
       { type: "sellStock", seat: 1, districtId: "lantern-lane", shares: 1 },
       { type: "sellStock", seat: 1, districtId: "bakers-court", shares: 1 },
       { type: "sellStock", seat: 1, districtId: "quill-quarter", shares: 1 },
       { type: "sellStock", seat: 1, districtId: "greenroot", shares: 1 },
-      { type: "sellShop", seat: 1, tileId: "hr-01" }, // tie in sale value resolved by tile ID
-      { type: "sellShop", seat: 1, tileId: "hr-06" },
     ];
-    for (const [index, action] of expected.entries()) {
-      expect(getDefaultAction(state, 1), `default step ${index + 1}`).toEqual(action);
+    for (const [index, action] of stockSells.entries()) {
+      expect(getDefaultAction(state, 1), `stock step ${index + 1}`).toEqual(action);
       const result = applyAction(state, action);
       expect(result.ok).toBe(true);
       if (!result.ok) throw new Error(result.error.message);
       state = result.state;
     }
-    // Selling everything raised (11+12+16+25) + 195+195 = 454 G, still short of 2000 G.
+    // Tie in shop sale value is resolved by tile ID: hr-01 is sold first.
+    expect(getDefaultAction(state, 1)).toEqual({ type: "sellShop", seat: 1, tileId: "hr-01" });
+    let result = applyAction(state, { type: "sellShop", seat: 1, tileId: "hr-01" });
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error(result.error.message);
+    state = result.state;
+    expect(state.phase).toBe("auction");
+    // No bidders for the base shop: pass with both bidders, then the debt resumes.
+    for (const bidder of [2, 0]) {
+      expect(state.activeSeat).toBe(bidder);
+      expect(getDefaultAction(state, bidder)).toEqual({ type: "auctionPass", seat: bidder });
+      result = applyAction(state, { type: "auctionPass", seat: bidder });
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error(result.error.message);
+      state = result.state;
+    }
+    expect(state.phase).toBe("debt");
+    expect(getDefaultAction(state, 1)).toEqual({ type: "sellShop", seat: 1, tileId: "hr-06" });
+    result = applyAction(state, { type: "sellShop", seat: 1, tileId: "hr-06" });
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error(result.error.message);
+    state = result.state;
+    for (const bidder of [2, 0]) {
+      expect(state.activeSeat).toBe(bidder);
+      result = applyAction(state, { type: "auctionPass", seat: bidder });
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error(result.error.message);
+      state = result.state;
+    }
+    // Selling everything raised (11+12+16+20) + 195+195 = 449 G, still short of 2000 G.
     expect(state.players[1]!.bankrupt).toBe(true);
     expect(state.players[1]!.cash).toBe(0);
     expect(state.shopStates["hr-01"]).toEqual({ owner: null, invested: 0 });
@@ -330,8 +357,8 @@ describe("debt, liquidation, and bankruptcy", () => {
     expect(state.activeSeat).toBe(2); // eliminated seat 1 is skipped
     const bankruptLog = state.log.find((entry) => entry.kind === "bankrupt")!;
     expect(bankruptLog.text).toContain("Bram Oakes is bankrupt");
-    expect(bankruptLog.changes).toEqual([{ seat: 1, label: "Remaining cash paid to the bank", amount: -454 }]);
-    expect(bankruptLog.lines.join(" ")).toContain("454 G remaining cash goes to the bank");
+    expect(bankruptLog.changes).toEqual([{ seat: 1, label: "Remaining cash paid to the bank", amount: -449 }]);
+    expect(bankruptLog.lines.join(" ")).toContain("449 G remaining cash goes to the bank");
   });
 
   it("breaks stock price ties by district ID during default liquidation", () => {
@@ -388,7 +415,12 @@ describe("debt, liquidation, and bankruptcy", () => {
     const debt = act(landed, { type: "payFee", seat: 1, tileId: "hr-33" });
     expect(debt.phase).toBe("debt");
     expect(getDefaultAction(debt, 1)).toEqual({ type: "sellShop", seat: 1, tileId: "hr-01" });
-    const sold = act(debt, { type: "sellShop", seat: 1, tileId: "hr-01" });
+    const auction = act(debt, { type: "sellShop", seat: 1, tileId: "hr-01" });
+    expect(auction.phase).toBe("auction");
+    expect(auction.activeSeat).toBe(2);
+    const passOne = act(auction, { type: "auctionPass", seat: 2 });
+    expect(passOne.activeSeat).toBe(0);
+    const sold = act(passOne, { type: "auctionPass", seat: 0 });
     // 10 + 150 = 160 G, still below the 187 G fee, so the player goes bankrupt.
     expect(sold.players[1]!.bankrupt).toBe(true);
     expect(sold.players[1]!.cash).toBe(0);
@@ -405,7 +437,7 @@ describe("debt, liquidation, and bankruptcy", () => {
       { seat: 0, label: "Bankrupt player's remaining cash (Bram Oakes)", amount: 160 },
     ]);
     expect(bankruptLog.lines.join(" ")).toContain("160 G remaining cash goes to Mira Quill toward the unpaid fee");
-    expect(bankruptLog.lines.join(" ")).toContain("Shops reset to unowned and stocks are lost");
+    expect(bankruptLog.lines.join(" ")).toContain("Properties reset to unowned and stocks are lost");
   });
 
   it("applies card share taxes through debt and only sells what is needed", () => {

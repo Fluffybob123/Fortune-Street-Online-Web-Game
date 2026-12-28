@@ -13,13 +13,17 @@ import {
   findTile,
   getStandings,
   maxBuyableShares,
+  ownedPropertyTiles,
   ownedShopTiles,
+  plotBuildingValue,
   previewShopInvest,
   previewStockPriceAfterModifier,
+  propertyDisplayName,
+  propertyShop,
+  propertyValue,
   remainingTurnInvestmentBudget,
   sharesMarketValueAll,
   shopLevel,
-  shopSaleValue,
   shopValue,
   tileDisplayName,
   ventureBuyShopCost,
@@ -37,13 +41,23 @@ import {
   type VenturePending,
   type VenturePickPending,
 } from "@fortune-avenue/engine";
-import { GAME_RULES, getSeatDefinition, getVentureCard } from "@fortune-avenue/shared";
+import { GAME_RULES, PLOT_BUILDINGS, getSeatDefinition, getVentureCard } from "@fortune-avenue/shared";
 import { Modal } from "../ui/Modal";
 import { Avatar } from "../art/Avatar";
 import { DistrictEmblem, TileTypeIcon, hexToRgba } from "../art/Glyphs";
 import { SeatMark } from "../art/SeatMark";
 import { characterForPlayer } from "../../lib/characters";
 import { controllerLabel, formatGold, formatNumber } from "../../lib/format";
+import {
+  BalloonTravelDialog,
+  CircusOfferDialog,
+  EstateDialog,
+  InvestTargetDialog,
+  PlotOfferDialog,
+} from "./PropertyDialogs";
+import { AuctionDialog, ManagePropertiesDialog } from "./AuctionDialogs";
+
+export { ManagePropertiesDialog };
 
 type DialogPlayerProps = {
   view: PublicGameView;
@@ -357,7 +371,8 @@ function OwnShopInvestDialog({
   onAction,
 }: DialogPlayerProps & { pending: OwnShopInvestPending }) {
   const tile = findTile(view.board, pending.tileId);
-  const shop = tile?.shop;
+  const shopState = view.shopStates[pending.tileId];
+  const shop = tile ? propertyShop(tile, shopState) : null;
   const district = tile?.districtId ? findDistrict(view.board, tile.districtId) : undefined;
   const max = Math.max(0, pending.maxInvestment);
   const fromCard = pending.origin === "card";
@@ -368,7 +383,8 @@ function OwnShopInvestDialog({
 
   if (!tile || !shop || !district || max <= 0) return null;
   const titleId = "invest-title";
-  const title = tileDisplayName(tile);
+  const title = propertyDisplayName(tile, shopState);
+  const isPlotShop = tile.type === "plot";
 
   const parsed = /^\d+$/.test(text.trim()) ? Number.parseInt(text, 10) : NaN;
   const valid = Number.isInteger(parsed) && parsed >= 1 && parsed <= max;
@@ -398,13 +414,13 @@ function OwnShopInvestDialog({
         eyebrow={
           fromCard
             ? `Venture card · ${pending.cardTitle ?? "Investment"}${bankFunded ? " · Bank funded" : ""}`
-            : "Your shop · optional investment"
+            : `Your ${isPlotShop ? "3-Star Shop" : "shop"} · optional investment`
         }
         title={`${bankFunded ? "Bank invests in" : "Invest in"} ${title}`}
         subtitle={
           <span className="inline-flex flex-wrap items-center gap-1.5">
             <DistrictEmblem color={district.color} size={18} title="" />
-            {district.name} · Level {preview?.levelBefore ?? 1} · Value{" "}
+            {district.name} · {isPlotShop ? "Star level" : "Level"} {preview?.levelBefore ?? 1} · Value{" "}
             {formatGold(preview?.valueBefore ?? shopValue(shop, 0, view.shopStates[tile.id]?.extraValue ?? 0))}
           </span>
         }
@@ -502,7 +518,7 @@ function OwnShopInvestDialog({
           {preview ? (
             <>
               <InfoRow
-                label="Shop value"
+                label={isPlotShop ? "Property value" : "Shop value"}
                 value={
                   <>
                     {formatGold(preview.valueBefore)} → <strong>{formatGold(preview.valueAfter)}</strong>
@@ -510,7 +526,7 @@ function OwnShopInvestDialog({
                 }
               />
               <InfoRow
-                label="Shop level"
+                label={isPlotShop ? "Star level" : "Shop level"}
                 value={
                   <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
                     Level {preview.levelBefore} → Level {preview.levelAfter}
@@ -548,7 +564,9 @@ function OwnShopInvestDialog({
         <p className="text-xs font-bold text-ink-soft">
           {fromCard
             ? `“${pending.cardTitle ?? "Venture card"}” lets you invest in ${title}. Investing is optional and ends your turn.`
-            : "You landed on your own shop. You can invest only in the shop you landed on. One visit invests at most 999 G. Investing ends your turn."}
+            : isPlotShop
+              ? "You landed on your own 3-Star Shop. You can invest only in the property you landed on. One visit invests at most 999 G. Investing ends your turn."
+              : "You landed on your own shop. You can invest only in the shop you landed on. One visit invests at most 999 G. Investing ends your turn."}
         </p>
 
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -583,31 +601,40 @@ function RivalShopDialog({
   busy,
   onAction,
 }: DialogPlayerProps & { pending: RivalShopPending }) {
-  const tile = findTile(view.board, pending.tileId);
-  const shop = tile?.shop;
+    const tile = findTile(view.board, pending.tileId);
+  const shopState = view.shopStates[pending.tileId];
+  const shop = tile ? propertyShop(tile, shopState) : null;
   const district = tile?.districtId ? findDistrict(view.board, tile.districtId) : undefined;
   const owner = view.players[pending.ownerSeat];
-  const shopState = view.shopStates[pending.tileId];
-  if (!tile || !shop || !district || !owner || !shopState) return null;
+  if (!tile || !district || !owner || !shopState || (tile.type === "plot" && !shopState.building)) return null;
+  const isPlot = tile.type === "plot";
+  const buildingMeta = isPlot && shopState.building ? PLOT_BUILDINGS[shopState.building] : null;
+  const propertyName = propertyDisplayName(tile, shopState);
 
   const titleId = "rival-shop-title";
-  const level = shopLevel(shop, shopState.invested);
-  const value = shopValue(shop, shopState.invested, shopState.extraValue ?? 0);
+  const level = shop ? shopLevel(shop, shopState.invested) : 1;
+  const value = shop
+    ? shopValue(shop, shopState.invested, shopState.extraValue ?? 0)
+    : plotBuildingValue(shopState);
   const cost = pending.forceBuyCost;
+
   const fee = pending.fee;
   const holders = view.players
     .map((candidate) => ({ seat: candidate.seat, shares: candidate.shares[tile.districtId as string] ?? 0 }))
     .filter((holder) => holder.shares > 0);
-  const settlement = calculateFeeSettlement(fee, holders, player.seat);
-  const feeAffordable = player.cash >= settlement.payerNetCost;
-  const shortForFee = Math.max(0, settlement.payerNetCost - player.cash);
-  const canBuyoutAfterFee = feeAffordable && player.cash - settlement.payerNetCost >= cost;
-  const split = settlement.shares;
-  const dividendPool = settlement.dividendPool;
+  const settlement = shop ? calculateFeeSettlement(fee, holders, player.seat) : null;
+  const payerNetCost = settlement?.payerNetCost ?? fee;
+  const payerDividend = settlement?.payerDividend ?? 0;
+  const dividendPercent = settlement?.dividendPercent ?? 0;
+  const feeAffordable = player.cash >= payerNetCost;
+  const shortForFee = Math.max(0, payerNetCost - player.cash);
+  const canBuyoutAfterFee = feeAffordable && player.cash - payerNetCost >= cost;
+  const split = settlement?.shares ?? [];
+  const dividendPool = settlement?.dividendPool ?? 0;
   const ownerGets = fee;
   const ownerDef = getSeatDefinition(owner.seat);
-  const ownership = districtOwnership(view, district.id, owner.seat);
-  const totalShops = countDistrictShops(view, district.id);
+  const ownership = shop ? districtOwnership(view, district.id, owner.seat) : null;
+  const totalShops = shop ? countDistrictShops(view, district.id) : 0;
   const commissioners = view.players.filter(
     (candidate) =>
       candidate.seat !== player.seat && !candidate.bankrupt && (candidate.commissionPercent ?? 0) > 0,
@@ -617,12 +644,13 @@ function RivalShopDialog({
     <Modal labelledBy={titleId} panelClassName="max-w-xl overflow-hidden">
       <DialogHeader
         titleId={titleId}
-        eyebrow="Rival shop · pay the fee first"
-        title={shop.name}
+        eyebrow={isPlot ? "Rival building · pay the fee first" : "Rival shop · pay the fee first"}
+        title={propertyName}
         subtitle={
           <span className="inline-flex flex-wrap items-center gap-1.5">
             <DistrictEmblem color={district.color} size={18} title="" />
-            {district.name} · Owned by {owner.name} · Step {level} · Value {formatGold(value)}
+            {district.name} · Owned by {owner.name} ·{" "}
+            {shop ? `Step ${level}` : buildingMeta?.name} · Value {formatGold(value)}
           </span>
         }
         player={player}
@@ -658,11 +686,20 @@ function RivalShopDialog({
               <GoldPill>{formatGold(fee)}</GoldPill>
             </p>
             <p className="mt-2 text-xs font-semibold leading-relaxed text-ink-soft">
-              {owner.name} receives the full fee of {formatGold(ownerGets)} ({ownership.ownedShops} of {totalShops} shops
-              owned, fee multiplier ×{feeMultiplierFor(totalShops, ownership.ownedShops)}).{" "}
-              {dividendPool > 0
-                ? `The Bank pays a ${formatGold(dividendPool)} dividend (${settlement.dividendPercent}% of the fee) to ${district.name} shareholders. Your own dividend is ${formatGold(settlement.payerDividend)}, so your net cost is ${formatGold(settlement.payerNetCost)}.`
-                : `No dividend is paid.`}
+              {shop && ownership ? (
+                <>
+                  {owner.name} receives the full fee of {formatGold(ownerGets)} ({ownership.ownedShops} of {totalShops}{" "}
+                  shops owned, fee multiplier ×{feeMultiplierFor(totalShops, ownership.ownedShops)}).{" "}
+                  {dividendPool > 0
+                    ? `The Bank pays a ${formatGold(dividendPool)} dividend (${dividendPercent}% of the fee) to ${district.name} shareholders. Your own dividend is ${formatGold(payerDividend)}, so your net cost is ${formatGold(payerNetCost)}.`
+                    : "No dividend is paid."}
+                </>
+              ) : (
+                <>
+                  {owner.name} receives the full fee of {formatGold(ownerGets)} for {buildingMeta?.name ?? propertyName}. The
+                  fee goes directly to the owner; no district dividend is paid. {buildingMeta?.visitorEffect}
+                </>
+              )}
             </p>
             {commissioners.length > 0 && fee > 0 ? (
               <p className="mt-2 rounded-lg border border-plum/30 bg-[#f0e7fa] px-2 py-1.5 text-[0.7rem] font-bold leading-snug text-plum">
@@ -705,7 +742,7 @@ function RivalShopDialog({
               disabled={busy}
               data-autofocus
             >
-              Pay fee first · {dividendPool > 0 ? `net ${formatGold(settlement.payerNetCost)}` : formatGold(fee)}
+              Pay fee first · {dividendPool > 0 ? `net ${formatGold(payerNetCost)}` : formatGold(fee)}
             </button>
           </div>
 
@@ -716,12 +753,14 @@ function RivalShopDialog({
               <GoldPill>{formatGold(cost)}</GoldPill>
             </p>
             <p className="mt-2 text-xs font-semibold leading-relaxed text-ink-soft">
-              You always pay the fee first. After it is paid in full, you may buy out {shop.name} for{" "}
+              You always pay the fee first. After it is paid in full, you may buy out {propertyName} for{" "}
               {GAME_RULES.forceBuy.multiplier} × {formatGold(value)} value = {formatGold(cost)}, or decline.{" "}
               {owner.name} would receive {formatGold(Math.min(cost, value * GAME_RULES.forceBuy.sellerMultiplier))} and
-              the Bank keeps {formatGold(cost - Math.min(cost, value * GAME_RULES.forceBuy.sellerMultiplier))}. The shop
-              keeps its expansion step {level} and current value. A forced buyout pays {owner.name} 3 × value; the Bank
-              keeps the other 2 × value.
+              the Bank keeps {formatGold(cost - Math.min(cost, value * GAME_RULES.forceBuy.sellerMultiplier))}.{" "}
+              {shop
+                ? `The shop keeps its expansion step ${level} and current value.`
+                : `The building stays ${buildingMeta?.name ?? "the same building"} and keeps its current value.`}{" "}
+              A forced buyout pays {owner.name} 3 × value; the Bank keeps the other 2 × value.
             </p>
             <p
               className={`mt-2 rounded-lg border px-2 py-1.5 text-[0.7rem] font-bold leading-snug ${
@@ -731,8 +770,8 @@ function RivalShopDialog({
               }`}
             >
               {canBuyoutAfterFee
-                ? `Cash after the net fee: ${formatGold(player.cash - settlement.payerNetCost)}. That covers the ${formatGold(cost)} buyout.`
-                : `Cash after the net fee: ${formatGold(Math.max(0, player.cash - settlement.payerNetCost))}. That does not cover the ${formatGold(cost)} buyout, so no buyout offer will open.`}
+                ? `Cash after the net fee: ${formatGold(player.cash - payerNetCost)}. That covers the ${formatGold(cost)} buyout.`
+                : `Cash after the net fee: ${formatGold(Math.max(0, player.cash - payerNetCost))}. That does not cover the ${formatGold(cost)} buyout, so no buyout offer will open.`}
             </p>
           </div>
         </div>
@@ -751,15 +790,20 @@ function RivalBuyoutDialog({
   onAction,
 }: DialogPlayerProps & { pending: RivalBuyoutPending }) {
   const tile = findTile(view.board, pending.tileId);
-  const shop = tile?.shop;
+  const shopState = view.shopStates[pending.tileId];
+  const shop = tile ? propertyShop(tile, shopState) : null;
   const district = tile?.districtId ? findDistrict(view.board, tile.districtId) : undefined;
   const owner = view.players[pending.ownerSeat];
-  const shopState = view.shopStates[pending.tileId];
-  if (!tile || !shop || !district || !owner || !shopState) return null;
+  if (!tile || !district || !owner || !shopState || (tile.type === "plot" && !shopState.building)) return null;
+  const isPlot = tile.type === "plot";
+  const buildingMeta = isPlot && shopState.building ? PLOT_BUILDINGS[shopState.building] : null;
+  const propertyName = propertyDisplayName(tile, shopState);
 
   const titleId = "rival-buyout-title";
-  const level = shopLevel(shop, shopState.invested);
-  const value = shopValue(shop, shopState.invested, shopState.extraValue ?? 0);
+  const level = shop ? shopLevel(shop, shopState.invested) : 1;
+  const value = shop
+    ? shopValue(shop, shopState.invested, shopState.extraValue ?? 0)
+    : plotBuildingValue(shopState);
   const cost = pending.forceBuyCost;
   const affordable = player.cash >= cost;
   const sellerCut = Math.min(cost, value * GAME_RULES.forceBuy.sellerMultiplier);
@@ -771,11 +815,12 @@ function RivalBuyoutDialog({
       <DialogHeader
         titleId={titleId}
         eyebrow="Fee paid · optional buyout"
-        title={shop.name}
+        title={propertyName}
         subtitle={
           <span className="inline-flex flex-wrap items-center gap-1.5">
             <DistrictEmblem color={district.color} size={18} title="" />
-            {district.name} · Owned by {owner.name} · Step {level} · Value {formatGold(value)}
+            {district.name} · Owned by {owner.name} ·{" "}
+            {shop ? `Step ${level}` : buildingMeta?.name} · Value {formatGold(value)}
           </span>
         }
         player={player}
@@ -804,7 +849,7 @@ function RivalBuyoutDialog({
         </div>
 
         <AlertNote>
-          The {formatGold(pending.feePaid)} fee is paid in full. You may now buy out this shop for{" "}
+          The {formatGold(pending.feePaid)} fee is paid in full. You may now buy out this property for{" "}
           {GAME_RULES.forceBuy.multiplier} × {formatGold(value)} value = {formatGold(cost)}, or decline and keep your
           cash.
         </AlertNote>
@@ -813,7 +858,10 @@ function RivalBuyoutDialog({
           <InfoRow label="Buyout price" value={<GoldPill>{formatGold(cost)}</GoldPill>} strong />
           <InfoRow label={`${owner.name} receives (${GAME_RULES.forceBuy.sellerMultiplier} × value)`} value={formatGold(sellerCut)} />
           <InfoRow label="The Bank keeps" value={formatGold(bankCut)} />
-          <InfoRow label="Shop expansion step after buyout" value={`Step ${level} (kept)`} />
+          <InfoRow
+            label={shop ? "Shop expansion step after buyout" : "Building after buyout"}
+            value={shop ? `Step ${level} (kept)` : `${buildingMeta?.name ?? "Same building"} (kept)`}
+          />
           <InfoRow label="Your cash after buyout" value={formatGold(player.cash - cost)} />
         </div>
 
@@ -825,7 +873,7 @@ function RivalBuyoutDialog({
           }`}
         >
           {affordable
-            ? `You have enough cash for the buyout. The shop keeps its expansion step and current value. Your turn ends after the choice.`
+            ? `You have enough cash for the buyout. The property keeps its current value and upgrades. Your turn ends after the choice.`
             : `You cannot afford the buyout. Decline to end your turn; the fee stays paid.`}
         </p>
 
@@ -1544,6 +1592,7 @@ function VentureDialog({
   const firstShop =
     pending.choiceKind === "shop" && pending.options[0] ? findTile(view.board, pending.options[0]) : undefined;
 
+
   let emblem: ReactNode = (
     <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-2 border-ink bg-[#f6d88f] font-display text-3xl font-black text-ink shadow-ink-sm">
       ✦
@@ -1551,7 +1600,7 @@ function VentureDialog({
   );
   if (firstDistrict) {
     emblem = <DistrictEmblem color={firstDistrict.color} size={54} />;
-  } else if (firstShop?.shop || firstTile) {
+  } else if (firstShop || firstTile) {
     const tileForIcon = (firstShop ?? firstTile) as NonNullable<typeof firstTile>;
     const district = tileForIcon.districtId ? findDistrict(view.board, tileForIcon.districtId) : undefined;
     emblem = (
@@ -1778,6 +1827,66 @@ function VentureDialog({
         );
       }
       break;
+    case "gain-roll-from-first":
+      infoLines.push(
+        `Roll the die. ${effect.perRoll} G × the roll is paid by each first-place player. If you are tied for first, only the other tied players pay; if you are alone in first, nothing happens.`,
+      );
+      break;
+    case "gain-roll-from-all":
+      infoLines.push(`Roll the die. Every other player pays ${effect.perRoll} G × the roll, up to their ready cash.`);
+      break;
+    case "give-gold-all": {
+      const others = view.players.filter((candidate) => !candidate.bankrupt && candidate.seat !== player.seat).length;
+      const total = others * effect.amount;
+      infoLines.push(
+        <>You give {formatGold(effect.amount)} to each of {others} other player{others === 1 ? "" : "s"} = <strong>{formatGold(total)}</strong> total.</>,
+      );
+      if (player.cash < total) {
+        infoLines.push(
+          <span className="text-[#7a2b1c]">
+            You are {formatGold(total - player.cash)} short. After Continue, sell stocks or shops to cover the debt.
+          </span>,
+        );
+      }
+      break;
+    }
+    case "give-percent-to-last":
+      infoLines.push(
+        `Give ${effect.percent}% of your ready cash to the player in last place. If you are in last place, nothing happens.`,
+      );
+      break;
+    case "roll-pay-last":
+      infoLines.push(
+        `Roll the die. Pay ${effect.perRoll} G × the roll to the player in last place. If you are in last place, nothing happens.`,
+      );
+      break;
+    case "gain-percent-from-first":
+      infoLines.push(
+        `Each first-place player pays you ${effect.percent}% of their ready cash. If you are in first place, nothing happens.`,
+      );
+      break;
+    case "take-gold-all":
+      infoLines.push(
+        effect.perLevel
+          ? `Take ${formatGold(effect.amount)} × your level (level ${player.level} = ${formatGold(effect.amount * player.level)}) from every other player, up to their ready cash.`
+          : `Take ${formatGold(effect.amount)} from every other player, up to their ready cash.`,
+      );
+      break;
+    case "roll-warp":
+      infoLines.push(
+        "Roll the die. Odd: you warp to a random tile and resolve it. Even: every other player warps to a random tile without resolving it. Every warped player may choose direction next turn.",
+      );
+      break;
+    case "warp-others-swap":
+      infoLines.push(
+        "All other players swap places in seat order. With three other players, their positions rotate. No landing effects resolve. Each moved player may choose direction next turn.",
+      );
+      break;
+    case "warp-all-scramble":
+      infoLines.push(
+        "One random other player stays put. Every other player, including you, warps to that player's tile. No landing effects resolve. Each warped player may choose direction next turn.",
+      );
+      break;
     case "choose-direction":
       infoLines.push(
         effect.allPlayers
@@ -1820,6 +1929,19 @@ function VentureDialog({
         "Every other player moves to your tile. Their landing is not resolved. Each moved player may choose direction next turn.",
       );
       break;
+    case "auction-shop": {
+      const auctionProperties = ownedPropertyTiles(view, player.seat).filter(
+        (tile) => tile.type === "shop" || (tile.type === "plot" && view.shopStates[tile.id]?.building),
+      );
+      infoLines.push(
+        <>
+          Choose one owned property to auction. You own {auctionProperties.length} auctionable propert
+          {auctionProperties.length === 1 ? "y" : "ies"}. The opening bid is 2 × its current value. The highest bidder
+          keeps the property and pays you. If no one bids, the Bank pays you 2 × value and the property resets to unowned.
+        </>,
+      );
+      break;
+    }
     default:
       break;
   }
@@ -1829,7 +1951,9 @@ function VentureDialog({
       ? "Keep shops unchanged"
       : effect.type === "sell-shop"
         ? "Keep all shops"
-        : effect.type === "invest-capital"
+        : effect.type === "auction-shop"
+          ? "Auction nothing"
+          : effect.type === "invest-capital"
           ? "Do not invest"
           : effect.type === "buy-shop"
             ? "Buy nothing"
@@ -1903,35 +2027,44 @@ function VentureDialog({
                   ? "Choose one owned shop to sell to the Bank"
                   : effect.type === "invest-capital"
                     ? "Choose one owned shop to invest in"
-                    : "Choose one owned shop"}
+                    : effect.type === "auction-shop"
+                      ? "Choose one owned property to auction"
+                      : "Choose one owned shop"}
             </p>
             <div className="thin-scroll max-h-[36vh] space-y-2 overflow-y-auto pr-1">
               {pending.options.map((option, index) => {
                 const tile = findTile(view.board, option);
-                const shop = tile?.shop;
                 const state = view.shopStates[option];
+                const shop = tile ? propertyShop(tile, state) : null;
                 const district = tile?.districtId ? findDistrict(view.board, tile.districtId) : undefined;
-                if (!tile || !shop || !state || !district) return null;
-                const levelNow = shopLevel(shop, state.invested);
+                if (!tile || !state || !district) return null;
+                const propertyName = propertyDisplayName(tile, state);
+                const buildingMeta = tile.type === "plot" && state.building ? PLOT_BUILDINGS[state.building] : null;
+                const levelNow = shop ? shopLevel(shop, state.invested) : 0;
                 const extra = state.extraValue ?? 0;
-                const valueNow = shopValue(shop, state.invested, extra);
+                const valueNow = shop ? shopValue(shop, state.invested, extra) : propertyValue(tile, state);
                 let actionText = "Choose";
-                let detail = `${district.name} · Level ${levelNow} · Value ${formatGold(valueNow)}`;
-                if (effect.type === "expand-shop") {
+                let detail = shop
+                  ? `${district.name} · Step ${levelNow} · Value ${formatGold(valueNow)}`
+                  : `${district.name} · ${buildingMeta?.name ?? "Building"} · Value ${formatGold(valueNow)}`;
+                if (shop && effect.type === "expand-shop") {
                   const after = Math.max(1, Math.round((valueNow * (100 + effect.percent)) / 100));
                   actionText = `Grow to ${formatGold(after)}`;
-                  detail = `${district.name} · Level ${levelNow} · Value ${formatGold(valueNow)} → ${formatGold(after)}`;
-                } else if (effect.type === "sell-shop") {
+                  detail = `${district.name} · Step ${levelNow} · Value ${formatGold(valueNow)} → ${formatGold(after)}`;
+                } else if (shop && effect.type === "sell-shop") {
                   const payout = ventureSellShopPayout(shop, state.invested, extra, effect.payout);
                   actionText = `Sell · ${formatGold(payout)}`;
-                  detail = `${district.name} · Level ${levelNow} · Value ${formatGold(valueNow)} · Bank pays ${formatGold(payout)}`;
-                } else if (effect.type === "invest-capital") {
+                  detail = `${district.name} · Step ${levelNow} · Value ${formatGold(valueNow)} · Bank pays ${formatGold(payout)}`;
+                } else if (shop && effect.type === "invest-capital") {
                   actionText = effect.bankFunded
                     ? `Bank invests up to ${formatGold(effect.cap ?? GAME_RULES.investment.turnLimit)}`
                     : effect.fee > 0
                       ? `Pay ${formatGold(effect.fee)} fee, then invest`
                       : "Invest your own cash";
                   detail = `${district.name} · Step ${levelNow} · Value ${formatGold(valueNow)} · Room ${formatGold(Math.max(0, previewShopInvest(view, option, 0)?.room ?? 0))}`;
+                } else if (effect.type === "auction-shop") {
+                  actionText = `Auction · start ${formatGold(valueNow * GAME_RULES.auction.cardStartingMultiplier)}`;
+                  detail = `${district.name} · ${buildingMeta?.name ?? "Shop"} · Value ${formatGold(valueNow)} · No bids: Bank pays 2 × value`;
                 }
                 return (
                   <button
@@ -1949,7 +2082,7 @@ function VentureDialog({
                       <DistrictEmblem color={district.color} size={22} title="" />
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="font-black leading-tight">{tileDisplayName(tile)}</span>
+                      <span className="font-black leading-tight">{propertyName}</span>
                       <span className="text-[0.68rem] font-bold text-ink-soft">{detail}</span>
                     </span>
                     <span className="shrink-0 text-right text-[0.7rem] font-black leading-tight">{actionText}</span>
@@ -2169,11 +2302,17 @@ function DebtDialog({
   const shortfall = Math.max(0, pending.amountDue - player.cash);
   const progress = Math.min(100, (player.cash / pending.amountDue) * 100);
   const heldDistricts = view.board.districts.filter((district) => (player.shares[district.id] ?? 0) > 0);
-  const shops = ownedShopTiles(view, player.seat).filter((candidate) => candidate.shop);
+  const shops = ownedPropertyTiles(view, player.seat).filter((candidate) => {
+    const state = view.shopStates[candidate.id];
+    return Boolean(state) && (candidate.type === "shop" ? Boolean(candidate.shop) : Boolean(state?.building));
+  });
+  const tileName = tile ? propertyDisplayName(tile, view.shopStates[tile.id]) : undefined;
 
   let title: string;
   if (pending.reason === "fee") {
-    title = `Cover a ${formatGold(pending.amountDue)} shop fee`;
+    title = `Cover a ${formatGold(pending.amountDue)} ${tile?.type === "plot" ? "building" : "shop"} fee`;
+  } else if (pending.reason === "buildingFee") {
+    title = `Cover a ${formatGold(pending.amountDue)} building fee`;
   } else {
     title = pending.cardTitle ? `Cover “${pending.cardTitle}”` : "Cover a card loss";
   }
@@ -2185,9 +2324,13 @@ function DebtDialog({
         eyebrow="Debt · sell assets"
         title={title}
         subtitle={
-          pending.reason === "fee" && creditor
-            ? `Owed to ${creditor.name}${tile?.shop ? ` for ${tile.shop.name}` : ""}`
-            : "Card loss owed to the bank"
+          (pending.reason === "fee" || pending.reason === "buildingFee") && creditor
+            ? `Owed to ${creditor.name}${tileName ? ` for ${tileName}` : ""}`
+            : pending.reason === "buildingFee"
+              ? `Building fee owed${tileName ? ` for ${tileName}` : ""}`
+              : pending.reason === "fee"
+                ? "Fee owed to the bank"
+                : "Card loss owed to the bank"
         }
         player={player}
       />
@@ -2223,10 +2366,15 @@ function DebtDialog({
         </div>
 
         <AlertNote tone="warn">
-          You must pay {formatGold(pending.amountDue)}. Sell stocks or shops until your cash covers the debt.
-          {pending.reason === "fee" && creditor
-            ? ` If you cannot pay and go bankrupt, ${creditor.name} gets your remaining cash, your shops reset to unowned, and your stocks are lost. If the fee is paid, ${creditor.name} gets the full fee and the Bank pays dividends to shareholders, including your own dividend as a discount.`
-            : " If you cannot pay and go bankrupt, your remaining cash goes to the bank, your shops reset to unowned, and your stocks are lost."}
+          You must pay {formatGold(pending.amountDue)}. Sell stocks or properties until your cash covers the debt. A shop
+          you sell is bought by the Bank for 75% of value now, then auctioned at base price; the winning bid goes to the
+          Bank. A plot building you sell gives 75% of its value and becomes a vacant plot.
+          {creditor
+            ? ` If you cannot pay and go bankrupt, ${creditor.name} gets your remaining cash, your properties reset to unowned, and your stocks are lost.`
+            : " If you cannot pay and go bankrupt, your remaining cash goes to the bank, your properties reset to unowned, and your stocks are lost."}
+          {pending.reason === "fee" && creditor && tile?.type !== "plot"
+            ? ` If the shop fee is paid in full, ${creditor.name} gets it and the Bank pays dividends to shareholders, including your own dividend as a discount.`
+            : ""}
         </AlertNote>
 
         <section aria-label="Sell stocks">
@@ -2262,27 +2410,32 @@ function DebtDialog({
           )}
         </section>
 
-        <section aria-label="Sell shops">
+        <section aria-label="Sell properties">
           <h3 className="field-label mb-1.5 flex items-center justify-between">
-            <span>Shops</span>
+            <span>Properties</span>
             <span className="text-[0.65rem] font-bold normal-case tracking-normal text-ink-soft">
-              Sell for 75% of value · resets to unowned
+              Sell for 75% of value · shops auction, plots turn vacant
             </span>
           </h3>
           {shops.length === 0 ? (
             <p className="rounded-xl border border-dashed border-ink/25 bg-cream/50 px-3 py-2 text-xs font-bold text-ink-soft">
-              You have no shops to sell.
+              You have no properties to sell.
             </p>
           ) : (
             <ul className="space-y-2">
               {shops.map((candidate) => {
-                const shop = candidate.shop;
                 const state = view.shopStates[candidate.id];
                 const district = candidate.districtId ? findDistrict(view.board, candidate.districtId) : undefined;
-                if (!shop || !state) return null;
-                const level = shopLevel(shop, state.invested);
-                const value = shopValue(shop, state.invested, state.extraValue ?? 0);
-                const sale = shopSaleValue(shop, state.invested, state.extraValue ?? 0);
+                if (!state) return null;
+                const shop = propertyShop(candidate, state);
+                const isPlot = candidate.type === "plot";
+                const buildingMeta = isPlot && state.building ? PLOT_BUILDINGS[state.building] : null;
+                const name = propertyDisplayName(candidate, state);
+                const value = propertyValue(candidate, state);
+                const sale = Math.floor((value * GAME_RULES.sale.numerator) / GAME_RULES.sale.denominator);
+                const detail = shop
+                  ? `Step ${shopLevel(shop, state.invested)}`
+                  : buildingMeta?.name ?? "Building";
                 return (
                   <li
                     key={candidate.id}
@@ -2294,9 +2447,10 @@ function DebtDialog({
                         <TileTypeIcon tile={candidate} accent={district?.color ?? "#d99a2b"} className="h-6 w-6" />
                       </span>
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-black leading-tight">{tileDisplayName(candidate)}</p>
+                        <p className="truncate text-sm font-black leading-tight">{name}</p>
                         <p className="text-[0.68rem] font-bold text-ink-soft">
-                          {district?.name ?? "District"} · Step {level} · Value {formatGold(value)}
+                          {district?.name ?? "District"} · {detail} · Value {formatGold(value)} ·{" "}
+                          {isPlot ? "becomes vacant" : "auctioned after sale"}
                         </p>
                       </div>
                     </div>
@@ -2305,7 +2459,7 @@ function DebtDialog({
                       className="ink-button btn-secondary px-2.5 py-1.5 text-xs"
                       onClick={() => onAction({ type: "sellShop", seat: player.seat, tileId: candidate.id })}
                       disabled={busy}
-                      aria-label={`Sell ${tileDisplayName(candidate)} for ${sale} G`}
+                      aria-label={`Sell ${name} for ${sale} G`}
                     >
                       Sell · +{formatGold(sale)}
                     </button>
@@ -2534,6 +2688,54 @@ export function GameDialogs({ view, busy, onAction }: { view: PublicGameView; bu
       return (
         <VentureDialog
           key={`venture-${pending.cardId}-${pending.panelIndex ?? 0}-${view.moveSeq}-${player.seat}`}
+          {...common}
+          pending={pending}
+        />
+      );
+    case "plotOffer":
+      return (
+        <PlotOfferDialog
+          key={`plot-${pending.tileId}-${view.moveSeq}-${player.seat}`}
+          {...common}
+          pending={pending}
+        />
+      );
+    case "investTarget":
+      return (
+        <InvestTargetDialog
+          key={`invest-target-${pending.sourceTileId}-${view.moveSeq}-${player.seat}`}
+          {...common}
+          pending={pending}
+        />
+      );
+    case "circusOffer":
+      return (
+        <CircusOfferDialog
+          key={`circus-${pending.tileId}-${view.moveSeq}-${player.seat}`}
+          {...common}
+          pending={pending}
+        />
+      );
+    case "balloonTravel":
+      return (
+        <BalloonTravelDialog
+          key={`balloon-${pending.tileId}-${view.moveSeq}-${player.seat}`}
+          {...common}
+          pending={pending}
+        />
+      );
+    case "estateOffer":
+      return (
+        <EstateDialog
+          key={`estate-${pending.tileId}-${view.moveSeq}-${player.seat}`}
+          {...common}
+          pending={pending}
+        />
+      );
+    case "auction":
+      return (
+        <AuctionDialog
+          key={`auction-${pending.tileId}-${pending.kind}-${pending.currentBidderSeat}-${pending.currentBid}-${view.moveSeq}-${player.seat}`}
           {...common}
           pending={pending}
         />

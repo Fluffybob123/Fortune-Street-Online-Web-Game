@@ -404,8 +404,8 @@ describe("shared catalogs, characters, cards, and constants", () => {
     expect(CHARACTER_CATALOG.hairStyles.some((entry) => entry.id === "tousled")).toBe(true);
   });
 
-  it("provides 103 valid Wii venture cards whose text matches their effects", () => {
-    expect(VENTURE_CARDS).toHaveLength(103);
+  it("provides 120 valid Wii venture cards whose text matches their effects", () => {
+    expect(VENTURE_CARDS).toHaveLength(120);
     expect(validateVentureCards()).toEqual([]);
     expect(new Set(VENTURE_CARDS.map((card) => card.id)).size).toBe(VENTURE_CARDS.length);
     expect(new Set(VENTURE_CARDS.map((card) => card.title)).size).toBe(VENTURE_CARDS.length);
@@ -439,7 +439,7 @@ describe("shared catalogs, characters, cards, and constants", () => {
     expect(standardOnly).toHaveLength(23);
     for (const id of standardOnly) expect(ids.has(id), id).toBe(true);
     const effectTypes = new Set(VENTURE_CARDS.map((card) => card.effect.type));
-    expect(effectTypes.size).toBe(38);
+    expect(effectTypes.size).toBe(49);
     for (const card of VENTURE_CARDS) {
       const effect = card.effect;
       switch (effect.type) {
@@ -564,6 +564,36 @@ describe("shared catalogs, characters, cards, and constants", () => {
           break;
         case "gain-commission":
           expect(card.text).toContain(`${effect.percent}% commission`);
+          break;
+        case "gain-roll-from-first":
+          expect(card.text).toContain(`${effect.perRoll} G`);
+          break;
+        case "gain-roll-from-all":
+          expect(card.text).toContain(`${effect.perRoll} G`);
+          break;
+        case "give-gold-all":
+          expect(card.text).toContain(`${effect.amount} G`);
+          break;
+        case "give-percent-to-last":
+        case "gain-percent-from-first":
+          expect(card.text).toContain(`${effect.percent}%`);
+          break;
+        case "roll-pay-last":
+          expect(card.text).toContain(`${effect.perRoll} G`);
+          break;
+        case "take-gold-all":
+          expect(card.text).toContain(`${effect.amount} G`);
+          if (effect.perLevel) expect(card.text).toContain("level");
+          break;
+        case "roll-warp":
+          expect(card.text).toContain("1, 3, or 5");
+          expect(card.text).toContain("2, 4, or 6");
+          break;
+        case "warp-others-swap":
+          expect(card.text).toContain("swap places");
+          break;
+        case "warp-all-scramble":
+          expect(card.text).toMatch(/warps to that player's tile/i);
           break;
       }
     }

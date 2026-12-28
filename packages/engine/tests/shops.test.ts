@@ -481,16 +481,28 @@ describe("shops: sales during debt", () => {
     };
     expect(getDefaultAction(draft, 1)).toEqual({ type: "sellShop", seat: 1, tileId: "hr-02" });
     const after = act(draft, { type: "sellShop", seat: 1, tileId: "hr-02" });
-    // Sale 360 covers the 200 G loss, leaving 160 G. The shop resets fully.
-    expect(after.players[1]!.cash).toBe(160);
+    // Foreclosure: 360 G is paid immediately; the base shop is offered at auction first.
+    expect(after.players[1]!.cash).toBe(360);
     expect(after.shopStates["hr-02"]).toEqual({ owner: null, invested: 0 });
-    const saleLog = after.log.find((entry) => entry.text.includes("sells Copper Kettle back to the bank"))!;
-    expect(saleLog.changes).toEqual([{ seat: 1, label: "Sold Copper Kettle to the bank", amount: 360 }]);
+    expect(after.phase).toBe("auction");
+    expect(after.pending).toMatchObject({
+      type: "auction",
+      kind: "debt",
+      tileId: "hr-02",
+      sellerSeat: 1,
+      startingBid: 240,
+      currentBid: 240,
+    });
+    const saleLog = after.log.find((entry) => entry.text.includes("sells Copper Kettle to the Bank for 360 G"))!;
+    expect(saleLog.changes).toEqual([{ seat: 1, label: "Debt sale · Copper Kettle", amount: 360 }]);
     expect(saleLog.text).toContain("75% of its 480 G value");
-    expect(saleLog.lines.join(" ")).toContain("Lantern Lane loses 1 expansion step");
-    expect(after.log.some((entry) => entry.text.includes("pays 200 G"))).toBe(true);
-    expect(after.activeSeat).toBe(0);
-    expect(after.phase).toBe("awaitRoll");
+    expect(saleLog.lines.join(" ")).toContain("resets to its base state and is auctioned");
+    // No one bids, the debt resumes, and the 360 G sale covers the 200 G loss leaving 160 G.
+    const settled = act(after, { type: "auctionPass", seat: 0 });
+    expect(settled.players[1]!.cash).toBe(160);
+    expect(settled.log.some((entry) => entry.text.includes("pays 200 G"))).toBe(true);
+    expect(settled.activeSeat).toBe(0);
+    expect(settled.phase).toBe("awaitRoll");
   });
 
   it("accepts a shop sale as a direct action during debt and rejects sales outside debt", () => {
@@ -508,7 +520,12 @@ describe("shops: sales during debt", () => {
     draft.shopStates["hr-01"] = { owner: 1, invested: 0 };
     const result = applyAction(draft, { type: "sellShop", seat: 1, tileId: "hr-01" });
     expect(result.ok).toBe(true);
-    if (result.ok) expect(result.state.players[1]!.cash).toBe(100); // 150 sale (75% of 200) − 50 loss
+    if (result.ok) {
+      expect(result.state.phase).toBe("auction");
+      const settled = act(result.state, { type: "auctionPass", seat: 0 });
+      expect(settled.players[1]!.cash).toBe(100); // 150 sale (75% of 200) − 50 loss; no bidder for the base shop
+      expect(settled.shopStates["hr-01"]).toEqual({ owner: null, invested: 0 });
+    }
 
     const notOwned = clone(draft);
     expectError(notOwned, { type: "sellShop", seat: 1, tileId: "hr-02" }, "SHOP_STATE_MISMATCH");

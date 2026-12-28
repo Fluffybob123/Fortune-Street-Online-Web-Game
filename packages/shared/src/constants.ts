@@ -80,6 +80,39 @@ export const GAME_RULES = {
       8: [1, 1.25, 1.75, 2.5, 3.5, 4.5, 6, 8],
     },
   },
+  vacantPlot: {
+    landValue: 200,
+    buildCosts: {
+      checkpoint: 200,
+      circus: 200,
+      home: 200,
+      balloonport: 200,
+      taxOffice: 200,
+      estateAgency: 200,
+      threeStarShop: 1_000,
+    },
+    buildingLimits: {
+      checkpoint: 2,
+      circus: 2,
+      home: 2,
+      balloonport: 2,
+      taxOffice: 1,
+      estateAgency: 2,
+      threeStarShop: 1,
+    },
+    renovationSalePercent: 75,
+    checkpoint: { startToll: 10, tollStep: 10 },
+    circus: { fees: [100, 500, 1_000, 2_000], upgradeCost: 100, maxUpgrades: 3 },
+    balloonport: { percentOfSalary: 10 },
+    taxOffice: { visitorNetWorthPercent: 10, ownerNetWorthPercent: 5 },
+    home: { perOwnerLevel: 30 },
+    threeStarShop: { basePrice: 1_000, baseFee: 200 },
+  },
+  auction: {
+    bidIncrement: 10,
+    cardStartingMultiplier: 2,
+    forcedSalePercent: 75,
+  },
   promotion: { baseSalary: 250, perLevel: 150, shopValueDivisor: 10 },
   stocks: {
     maxSharesPerPurchase: 99,
@@ -106,18 +139,112 @@ export const SUIT_META: Record<Suit, { label: string; plural: string; glyph: str
   club: { label: "Club", plural: "Clubs", glyph: "♣", tone: "ink" },
 };
 
-export const TILE_TYPES = ["bank", "shop", "suit", "venture", "broker", "rest", "warp"] as const;
+export const TILE_TYPES = ["bank", "shop", "plot", "suit", "venture", "broker", "rest", "boon", "boom", "warp"] as const;
 export type TileType = (typeof TILE_TYPES)[number];
 
 export const TILE_TYPE_LABELS: Record<TileType, string> = {
   bank: "Bank",
   shop: "Shop",
+  plot: "Vacant Plot",
   suit: "Suit",
   venture: "Venture",
   broker: "Broker",
   rest: "Rest",
+  boon: "Boon",
+  boom: "Boom",
   warp: "Warp",
 };
+
+export const PLOT_BUILDING_IDS = [
+  "checkpoint",
+  "circus",
+  "home",
+  "balloonport",
+  "taxOffice",
+  "estateAgency",
+  "threeStarShop",
+] as const;
+export type PlotBuildingId = (typeof PLOT_BUILDING_IDS)[number];
+
+export type PlotBuildingMeta = {
+  id: PlotBuildingId;
+  name: string;
+  cost: number;
+  limit: number;
+  summary: string;
+  ownerEffect: string;
+  visitorEffect: string;
+};
+
+export const PLOT_BUILDINGS: Record<PlotBuildingId, PlotBuildingMeta> = {
+  checkpoint: {
+    id: "checkpoint",
+    name: "Checkpoint",
+    cost: GAME_RULES.vacantPlot.buildCosts.checkpoint,
+    limit: GAME_RULES.vacantPlot.buildingLimits.checkpoint,
+    summary: "A toll gate on the road. It charges rivals every time they pass or land, and the toll rises by 10 G each time.",
+    ownerEffect: "Invest in any other shop you own.",
+    visitorEffect: "Pay the current toll. The toll then rises by 10 G.",
+  },
+  circus: {
+    id: "circus",
+    name: "Circus",
+    cost: GAME_RULES.vacantPlot.buildCosts.circus,
+    limit: GAME_RULES.vacantPlot.buildingLimits.circus,
+    summary: "A tent that charges a landing fee. The owner can pay 100 G to expand it up to three times.",
+    ownerEffect: "Pay 100 G to expand it: fees rise 100 → 500 → 1,000 → 2,000 G.",
+    visitorEffect: "Pay the current circus fee.",
+  },
+  home: {
+    id: "home",
+    name: "Home",
+    cost: GAME_RULES.vacantPlot.buildCosts.home,
+    limit: GAME_RULES.vacantPlot.buildingLimits.home,
+    summary: "A cosy house. Rivals who visit pay a gift based on your level. You can call everyone to your tile.",
+    ownerEffect: "Every other player moves to this tile. No landing effects resolve.",
+    visitorEffect: "Pay 30 G × the owner's level.",
+  },
+  balloonport: {
+    id: "balloonport",
+    name: "Balloonport",
+    cost: GAME_RULES.vacantPlot.buildCosts.balloonport,
+    limit: GAME_RULES.vacantPlot.buildingLimits.balloonport,
+    summary: "A balloon dock. Rivals pay a share of your salary; you can fly to any other tile for free.",
+    ownerEffect: "Travel to any tile at no charge. Resolve that tile as a landing.",
+    visitorEffect: "Pay 10% of the owner's current salary, rounded down.",
+  },
+  taxOffice: {
+    id: "taxOffice",
+    name: "Tax Office",
+    cost: GAME_RULES.vacantPlot.buildCosts.taxOffice,
+    limit: GAME_RULES.vacantPlot.buildingLimits.taxOffice,
+    summary: "A tax building that charges rivals 10% of their net worth. You gain 5% of your net worth when you land here.",
+    ownerEffect: "Take 5% of your net worth from the Bank, rounded down.",
+    visitorEffect: "Pay 10% of your net worth to the owner, rounded down.",
+  },
+  estateAgency: {
+    id: "estateAgency",
+    name: "Estate Agency",
+    cost: GAME_RULES.vacantPlot.buildCosts.estateAgency,
+    limit: GAME_RULES.vacantPlot.buildingLimits.estateAgency,
+    summary: "An estate agent. Rivals take a rest here; you can buy any unowned shop.",
+    ownerEffect: "Buy any unowned normal shop at its base price, or skip.",
+    visitorEffect: "Rest here: your shops close until your next turn. No fee is charged.",
+  },
+  threeStarShop: {
+    id: "threeStarShop",
+    name: "3-Star Shop",
+    cost: GAME_RULES.vacantPlot.buildCosts.threeStarShop,
+    limit: GAME_RULES.vacantPlot.buildingLimits.threeStarShop,
+    summary: "A full shop with 1,000 G base value and 200 G base fee. It works like any other shop and can be invested in.",
+    ownerEffect: "Invest in any shop you own, including this one.",
+    visitorEffect: "Pay the normal shop fee, then you may buy it out for 5 × value.",
+  },
+};
+
+export function isPlotBuildingId(value: string): value is PlotBuildingId {
+  return (PLOT_BUILDING_IDS as readonly string[]).includes(value);
+}
 
 /** Accessible district palette. Every colour is dark enough for white text. */
 export const ACCESSIBLE_DISTRICT_PALETTE = [

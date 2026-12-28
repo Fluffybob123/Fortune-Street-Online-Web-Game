@@ -41,6 +41,18 @@ export function phaseWaitingLabel(phase: string): string {
       return "is reading a venture card…";
     case "debt":
       return "is selling assets to cover a debt…";
+    case "plotOffer":
+      return "is looking at a vacant plot…";
+    case "investTarget":
+      return "is choosing a shop to invest in…";
+    case "circusOffer":
+      return "is deciding whether to expand a Circus…";
+    case "balloonTravel":
+      return "is choosing a Balloonport destination…";
+    case "estateOffer":
+      return "is browsing the Estate Agency…";
+    case "auction":
+      return "is bidding at auction…";
     default:
       return "is thinking…";
   }

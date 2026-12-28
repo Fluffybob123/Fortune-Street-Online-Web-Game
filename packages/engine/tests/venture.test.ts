@@ -153,9 +153,9 @@ function card(id: string): VentureCard {
 }
 
 describe("venture card deck and 8 × 8 grid", () => {
-  it("deals 64 distinct cards from the 103-card Wii pool into a seeded grid", () => {
-    expect(VENTURE_CARDS).toHaveLength(103);
-    expect(new Set(VENTURE_CARD_IDS).size).toBe(103);
+  it("deals 64 distinct cards from the 120-card Wii pool into a seeded grid", () => {
+    expect(VENTURE_CARDS).toHaveLength(120);
+    expect(new Set(VENTURE_CARD_IDS).size).toBe(120);
     const first = newGame({ seed: 12345 });
     const second = newGame({ seed: 12345 });
     expect(first.secret.cardGrid).toHaveLength(64);
@@ -672,12 +672,12 @@ describe("venture card effects with exact numbers", () => {
     const blueShifted = settleTurn(takeCardAction(revealCard("blue-chips", { districts: { "lantern-lane": { stockModifier: 200 } } })));
     expect(blueShifted.players[0]!.shares["lantern-lane"]).toBe(10);
 
-    // Ten shares in each district: 10×10 + 10×12 + 10×16 + 10×25 = 630 G market value.
+    // Ten shares in each district: current total market value is 580 G (Greenroot includes vacant plots).
     const shares = { "lantern-lane": 10, "bakers-court": 10, "quill-quarter": 10, greenroot: 10 };
     const dividend = settleTurn(takeCardAction(revealCard("share-dividend", { shares })));
-    expect(dividend.players[0]!.cash).toBe(2063); // +10% of 630
+    expect(dividend.players[0]!.cash).toBe(2058); // +10% of 580
     const bigDividend = settleTurn(takeCardAction(revealCard("big-dividend", { shares })));
-    expect(bigDividend.players[0]!.cash).toBe(2126); // +20% of 630
+    expect(bigDividend.players[0]!.cash).toBe(2116); // +20% of 580
 
     const rise = settleTurn(takeCardAction(revealCard("stock-rise")));
     const shifted = rise.board.districts.filter((district) => (rise.districts[district.id]!.stockModifier ?? 0) === 10);
@@ -878,7 +878,7 @@ describe("venture card API guards", () => {
 
   it("exposes no effect types outside the documented Standard card system", () => {
     const types = new Set(VENTURE_CARDS.map((entry) => entry.effect.type));
-    expect(types.size).toBe(38);
+    expect(types.size).toBe(49);
     expect(types.has(cardByType("roll-gain-or-lose-per-shop").effect.type)).toBe(true);
     expect(card("grand-buyout").effect).toEqual({ type: "buy-shop", target: "any", price: "x5" });
     expect(card("promotion-day").effect).toEqual({ type: "sudden-promotion" });

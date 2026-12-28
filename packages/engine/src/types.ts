@@ -4,6 +4,7 @@ import type {
   BoardTile,
   CpuDifficulty,
   GameConfig,
+  PlotBuildingId,
   SeatController,
   Suit,
 } from "@fortune-avenue/shared";
@@ -19,6 +20,12 @@ export type GamePhase =
   | "ownShopInvest"
   | "rivalShop"
   | "rivalBuyout"
+  | "plotOffer"
+  | "investTarget"
+  | "circusOffer"
+  | "balloonTravel"
+  | "estateOffer"
+  | "auction"
   | "stockTrading"
   | "venturePick"
   | "ventureCard"
@@ -30,6 +37,12 @@ export type ShopState = {
   invested: number;
   /** Permanent value change from venture cards. Missing on old saves, which counts as 0. */
   extraValue?: number;
+  /** Building on a vacant plot tile. Missing on old saves and on normal shops. */
+  building?: PlotBuildingId | null;
+  /** Circus expansion level (0–3). Missing counts as 0. */
+  buildingLevel?: number;
+  /** Current Checkpoint toll. Missing counts as 10. */
+  toll?: number;
 };
 
 export type DistrictState = {
@@ -194,7 +207,9 @@ export type VenturePending = {
   optional?: boolean;
 };
 
-export type DebtReason = "fee" | "loss";
+export type DebtReason = "fee" | "loss" | "buildingFee";
+
+export type CardCreditor = { seat: number; amount: number };
 
 export type DebtPending = {
   type: "debt";
@@ -203,6 +218,55 @@ export type DebtPending = {
   creditorSeat: number | null;
   tileId: string | null;
   cardTitle: string | null;
+  /** Players who receive a card payment once the full loss is covered. Missing on old saves. */
+  cardCreditors?: CardCreditor[];
+  /** True when movement must continue after this debt is settled (for example a Checkpoint pass toll). */
+  resumeMove?: boolean;
+};
+
+export type PlotOfferPending = {
+  type: "plotOffer";
+  tileId: string;
+};
+
+export type InvestTargetPending = {
+  type: "investTarget";
+  sourceTileId: string;
+};
+
+export type CircusOfferPending = {
+  type: "circusOffer";
+  tileId: string;
+};
+
+export type BalloonTravelPending = {
+  type: "balloonTravel";
+  tileId: string;
+};
+
+export type EstateOfferPending = {
+  type: "estateOffer";
+  tileId: string;
+};
+
+export type AuctionKind = "voluntary" | "card" | "debt";
+
+export type AuctionPending = {
+  type: "auction";
+  kind: AuctionKind;
+  tileId: string;
+  sellerSeat: number;
+  startingBid: number;
+  currentBid: number;
+  highBidderSeat: number | null;
+  activeBidders: number[];
+  currentBidderSeat: number | null;
+  /** Title of the card that forced the auction, when kind is card. */
+  cardTitle?: string | null;
+  /** Seller phase to restore after a voluntary auction. */
+  resumePhase?: "awaitDirection" | "awaitRoll";
+  /** Debt that continues after a foreclosure auction. */
+  resumeDebt?: DebtPending | null;
 };
 
 export type PendingState =
@@ -210,6 +274,12 @@ export type PendingState =
   | OwnShopInvestPending
   | RivalShopPending
   | RivalBuyoutPending
+  | PlotOfferPending
+  | InvestTargetPending
+  | CircusOfferPending
+  | BalloonTravelPending
+  | EstateOfferPending
+  | AuctionPending
   | StockTradingPending
   | VenturePickPending
   | VenturePending
@@ -267,7 +337,12 @@ export type GameErrorCode =
   | "FORCE_BUY_UNAVAILABLE"
   | "INVALID_CHOICE"
   | "INVALID_PANEL"
-  | "NO_DEBT";
+  | "NO_DEBT"
+  | "PLOT_NOT_FOUND"
+  | "INVALID_BUILDING"
+  | "BUILDING_LIMIT"
+  | "AUCTION_UNAVAILABLE"
+  | "AUCTION_BID_TOO_LOW";
 
 export type GameError = {
   code: GameErrorCode;
@@ -292,7 +367,20 @@ export type GameAction =
   | { type: "endTrading"; seat: number }
   | { type: "pickVenture"; seat: number; panelIndex: number }
   | { type: "resolveVenture"; seat: number; cardId: string; choice?: string }
-  | { type: "sellShop"; seat: number; tileId: string };
+  | { type: "sellShop"; seat: number; tileId: string }
+  | { type: "buyPlot"; seat: number; tileId: string; building: PlotBuildingId }
+  | { type: "declinePlot"; seat: number; tileId: string }
+  | { type: "chooseInvestTarget"; seat: number; sourceTileId: string; tileId: string }
+  | { type: "skipInvestTarget"; seat: number; sourceTileId: string }
+  | { type: "expandCircus"; seat: number; tileId: string }
+  | { type: "skipCircus"; seat: number; tileId: string }
+  | { type: "travelBalloon"; seat: number; tileId: string; destination: string }
+  | { type: "buyEstate"; seat: number; tileId: string; targetTileId: string }
+  | { type: "skipEstate"; seat: number; tileId: string }
+  | { type: "renovatePlot"; seat: number; tileId: string; building: PlotBuildingId }
+  | { type: "auctionShop"; seat: number; tileId: string }
+  | { type: "auctionBid"; seat: number }
+  | { type: "auctionPass"; seat: number };
 
-export type { GameConfig, BoardMap, BoardTile, BoardShop, CpuDifficulty, Suit };
+export type { GameConfig, BoardMap, BoardTile, BoardShop, CpuDifficulty, PlotBuildingId, Suit };
 export type { GameConfig as CreateGameConfig };

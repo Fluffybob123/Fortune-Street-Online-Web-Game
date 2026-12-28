@@ -113,6 +113,15 @@ export function TileTypeIcon({ tile, className, accent = "#d99a2b" }: TileTypeIc
         </g>
       ) : null}
 
+      {tile.type === "plot" ? (
+        <g {...common}>
+          <rect x="5.2" y="5.4" width="21.6" height="21.2" rx="3.5" fill="#f6ead2" strokeDasharray="2.4 2.2" />
+          <path d="M8.5 20.8 L14.2 14.6 L18 18 L23.6 11.6" fill="none" stroke={accent} strokeWidth="2.2" />
+          <path d="M16 7.6 V12.4 M13.6 10 H18.4" fill="none" strokeWidth="2" />
+          <circle cx="23.4" cy="22.6" r="1.7" fill={accent} strokeWidth="1.1" />
+        </g>
+      ) : null}
+
       {tile.type === "venture" ? (
         <g {...common}>
           <g transform="rotate(-7 16 16)">
@@ -140,6 +149,22 @@ export function TileTypeIcon({ tile, className, accent = "#d99a2b" }: TileTypeIc
           <path d="M21.8 16.6 C26.4 16.6 26.4 22 21.8 22" fill="none" />
           <ellipse cx="15" cy="27.3" rx="9.5" ry="2" fill="#f0d18a" />
           <path d="M11.8 11.3 C10.2 9 13.2 7.5 11.8 5 M15 11.3 C13.3 9 16.4 7.5 15 4.8 M18.2 11.3 C16.6 9 19.6 7.5 18.2 5" fill="none" strokeWidth="1.6" />
+        </g>
+      ) : null}
+
+      {tile.type === "boon" ? (
+        <g {...common}>
+          <circle cx="16" cy="16" r="10.4" fill="#ffe6a3" />
+          <path d="M16 9.5 V22.5 M12.2 13.4 C12.2 11.2 19.8 11.2 19.8 13.4 C19.8 15.6 12.2 15.4 12.2 17.8 C12.2 20.2 19.8 20.2 19.8 17.8" fill="none" strokeWidth="1.8" />
+          <circle cx="24.2" cy="7.8" r="1.5" fill="#2f7d4b" strokeWidth="1.1" />
+        </g>
+      ) : null}
+
+      {tile.type === "boom" ? (
+        <g {...common}>
+          <path d="M16 3.2 L19 10.4 L26.4 7.4 L23.4 14.8 L28.8 16 L23.4 17.2 L26.4 24.6 L19 21.6 L16 28.8 L13 21.6 L5.6 24.6 L8.6 17.2 L3.2 16 L8.6 14.8 L5.6 7.4 L13 10.4 Z" fill="#f3c67a" />
+          <circle cx="16" cy="16" r="5.4" fill="#fffaf0" />
+          <circle cx="16" cy="16" r="2.1" fill="#b23a3a" stroke="none" />
         </g>
       ) : null}
 

@@ -3,14 +3,17 @@ import { getDefaultAction, getLegalActions } from "./actions";
 import {
   calculateMaxInvestment,
   calculateNetWorth,
+  calculatePlotFee,
   calculateSalary,
   calculateShopFee,
   calculateStockPrice,
   calculateStockPriceWithPercent,
   findTile,
+  getBankTile,
   getPlayer,
   movementExits,
-  ownedShopTiles,
+  ownedPropertyTiles,
+  propertyValue,
   requireTile,
   shopInvestmentRoom,
   shopSaleValue,
@@ -88,6 +91,18 @@ function chooseAction(
       return chooseVenture(view, seat, difficulty, legal);
     case "debt":
       return chooseDebtSale(view, seat, legal);
+    case "plotOffer":
+      return choosePlotOffer(view, seat, difficulty, legal);
+    case "investTarget":
+      return chooseInvestTarget(view, seat, difficulty, legal);
+    case "circusOffer":
+      return chooseCircusOffer(view, seat, difficulty, legal);
+    case "balloonTravel":
+      return chooseBalloonTravel(view, legal);
+    case "estateOffer":
+      return chooseEstateOffer(view, seat, difficulty, legal);
+    case "auction":
+      return chooseAuction(view, seat, difficulty, legal);
     default:
       return legal[0] ?? null;
   }
@@ -268,6 +283,24 @@ function scoreOutcome(view: PublicGameView, seat: number, outcome: PathOutcome):
       }
       return score;
     }
+    case "plot": {
+      const state = view.shopStates[tile.id];
+      if (!state) return score;
+      if (state.owner === null || !state.building) {
+        score += cash >= GAME_RULES.vacantPlot.landValue ? 14 : -4;
+      } else if (state.owner === seat) {
+        score += tile.districtId && cash > 300 ? 20 : 10;
+      } else {
+        const owner = getPlayer(view, state.owner);
+        if (owner.resting) {
+          score += 10;
+        } else {
+          const fee = calculatePlotFee(view, tile.id, seat);
+          score -= Math.min(38, 4 + fee / 12);
+        }
+      }
+      return score;
+    }
     case "suit": {
       const suit = tile.suit;
       if (suit && !ctx.suits.includes(suit)) {
@@ -353,7 +386,10 @@ function chooseInvestment(
 
 function districtShopCounts(view: PublicGameView, districtId: string, ownerSeat: number): number {
   return view.board.tiles.filter(
-    (tile) => tile.type === "shop" && tile.districtId === districtId && view.shopStates[tile.id]?.owner === ownerSeat,
+    (tile) =>
+      (tile.type === "shop" || tile.type === "plot") &&
+      tile.districtId === districtId &&
+      view.shopStates[tile.id]?.owner === ownerSeat,
   ).length;
 }
 
@@ -385,9 +421,10 @@ function chooseRivalBuyout(
   const tile = requireTile(view.board, pending.tileId);
   const owner = getPlayer(view, pending.ownerSeat);
   const shopState = view.shopStates[tile.id];
-  if (!tile.shop || !tile.districtId || !shopState) return decline;
+  if ((tile.type !== "shop" && tile.type !== "plot") || !tile.districtId || !shopState) return decline;
+  if (tile.type === "plot" && !shopState.building) return decline;
   const districtId = tile.districtId;
-  const value = shopValue(tile.shop, shopState.invested, shopState.extraValue ?? 0);
+  const value = propertyValue(tile, shopState);
   const cashAfter = player.cash - pending.forceBuyCost;
   const ownCount = districtShopCounts(view, districtId, seat);
   const rivalCounts = view.players
@@ -665,6 +702,119 @@ function chooseVenture(
   return resolveActions.find((action) => action.choice === bestChoice) ?? skipAction ?? resolveActions[0] ?? null;
 }
 
+function choosePlotOffer(
+  view: PublicGameView,
+  seat: number,
+  difficulty: CpuDifficulty,
+  legal: GameAction[],
+): GameAction | null {
+  const pending = view.pending;
+  if (!pending || pending.type !== "plotOffer") return legal[0] ?? null;
+  const decline = legal.find((action) => action.type === "declinePlot") ?? null;
+  const buys = legal.filter(
+    (action): action is Extract<GameAction, { type: "buyPlot" }> => action.type === "buyPlot",
+  );
+  if (buys.length === 0) return decline;
+  const player = getPlayer(view, seat);
+  const reserve = difficulty === "easy" ? 80 : difficulty === "normal" ? 250 : 150;
+  const affordable = buys.filter(
+    (action) => player.cash - GAME_RULES.vacantPlot.buildCosts[action.building] >= reserve,
+  );
+  if (affordable.length === 0) return decline;
+  const priority =
+    difficulty === "easy"
+      ? ["checkpoint", "circus", "home", "balloonport"]
+      : ["threeStarShop", "estateAgency", "taxOffice", "circus", "checkpoint", "home", "balloonport"];
+  for (const building of priority) {
+    const action = affordable.find((candidate) => candidate.building === building);
+    if (action) return action;
+  }
+  return affordable[0] ?? decline;
+}
+
+function chooseInvestTarget(
+  view: PublicGameView,
+  seat: number,
+  difficulty: CpuDifficulty,
+  legal: GameAction[],
+): GameAction | null {
+  const skip = legal.find((action) => action.type === "skipInvestTarget") ?? null;
+  const target = legal.find((action) => action.type === "chooseInvestTarget");
+  if (!target || !view.pending || view.pending.type !== "investTarget") return skip ?? legal[0] ?? null;
+  const player = getPlayer(view, seat);
+  const reserve = difficulty === "easy" ? 80 : difficulty === "normal" ? 250 : 150;
+  return player.cash <= reserve ? skip : target;
+}
+
+function chooseCircusOffer(
+  view: PublicGameView,
+  seat: number,
+  difficulty: CpuDifficulty,
+  legal: GameAction[],
+): GameAction | null {
+  const skip = legal.find((action) => action.type === "skipCircus") ?? null;
+  const expand = legal.find((action) => action.type === "expandCircus") ?? null;
+  if (!expand) return skip ?? legal[0] ?? null;
+  const player = getPlayer(view, seat);
+  const reserve = difficulty === "easy" ? 450 : difficulty === "normal" ? 350 : 200;
+  return player.cash - GAME_RULES.vacantPlot.circus.upgradeCost >= reserve ? expand : skip;
+}
+
+function chooseBalloonTravel(view: PublicGameView, legal: GameAction[]): GameAction | null {
+  const flights = legal.filter(
+    (action): action is Extract<GameAction, { type: "travelBalloon" }> => action.type === "travelBalloon",
+  );
+  if (flights.length === 0) return legal[0] ?? null;
+  const bank = getBankTile(view.board);
+  return flights.find((action) => action.destination === bank.id) ?? flights[0] ?? null;
+}
+
+function chooseEstateOffer(
+  view: PublicGameView,
+  seat: number,
+  difficulty: CpuDifficulty,
+  legal: GameAction[],
+): GameAction | null {
+  const skip = legal.find((action) => action.type === "skipEstate") ?? null;
+  const buys = legal.filter(
+    (action): action is Extract<GameAction, { type: "buyEstate" }> => action.type === "buyEstate",
+  );
+  if (buys.length === 0) return skip ?? legal[0] ?? null;
+  const player = getPlayer(view, seat);
+  const reserve = difficulty === "easy" ? 100 : difficulty === "normal" ? 300 : 180;
+  const affordable = buys
+    .filter((action) => {
+      const tile = findTile(view.board, action.targetTileId);
+      return tile?.shop && player.cash - tile.shop.basePrice >= reserve;
+    })
+    .sort((a, b) => {
+      const priceA = findTile(view.board, a.targetTileId)?.shop?.basePrice ?? 0;
+      const priceB = findTile(view.board, b.targetTileId)?.shop?.basePrice ?? 0;
+      return priceA - priceB;
+    });
+  return affordable[0] ?? skip;
+}
+
+function chooseAuction(
+  view: PublicGameView,
+  _seat: number,
+  difficulty: CpuDifficulty,
+  legal: GameAction[],
+): GameAction | null {
+  const pending = view.pending;
+  if (!pending || pending.type !== "auction") return legal[0] ?? null;
+  const pass = legal.find((action) => action.type === "auctionPass") ?? null;
+  const bid = legal.find((action) => action.type === "auctionBid") ?? null;
+  if (!bid || !pass || difficulty === "easy") return pass ?? bid;
+  const tile = findTile(view.board, pending.tileId);
+  if (!tile) return pass;
+  const state = view.shopStates[pending.tileId];
+  const value = propertyValue(tile, state);
+  const nextBid = pending.currentBid + GAME_RULES.auction.bidIncrement;
+  const limit = difficulty === "hard" ? value + 40 : Math.floor(value * 0.8);
+  return nextBid <= limit ? bid : pass;
+}
+
 function chooseDebtSale(view: PublicGameView, seat: number, legal: GameAction[]): GameAction | null {
   const pending = view.pending;
   if (!pending || pending.type !== "debt") return legal[0] ?? null;
@@ -686,21 +836,20 @@ function chooseDebtSale(view: PublicGameView, seat: number, legal: GameAction[])
     );
     if (action) return action;
   }
-  // Then shops: lowest sale value, ties by tile ID.
-  const shops = ownedShopTiles(view, seat)
-    .filter((tile) => tile.shop)
-    .map((tile) => ({
-      tile,
-      sale: shopSaleValue(
-        tile.shop!,
-        view.shopStates[tile.id]?.invested ?? 0,
-        view.shopStates[tile.id]?.extraValue ?? 0,
-      ),
-    }))
+  // Then properties: lowest sale value, ties by tile ID.
+  const properties = ownedPropertyTiles(view, seat)
+    .map((tile) => {
+      const state = view.shopStates[tile.id];
+      const sale =
+        tile.type === "shop" && tile.shop
+          ? shopSaleValue(tile.shop, state?.invested ?? 0, state?.extraValue ?? 0)
+          : Math.floor((propertyValue(tile, state) * GAME_RULES.sale.numerator) / GAME_RULES.sale.denominator);
+      return { tile, sale };
+    })
     .sort((a, b) => a.sale - b.sale || compareIds(a.tile.id, b.tile.id));
-  const shop = shops[0];
-  if (!shop) return legal[0] ?? null;
-  return legal.find((candidate) => candidate.type === "sellShop" && candidate.tileId === shop.tile.id) ?? legal[0] ?? null;
+  const property = properties[0];
+  if (!property) return legal[0] ?? null;
+  return legal.find((candidate) => candidate.type === "sellShop" && candidate.tileId === property.tile.id) ?? legal[0] ?? null;
 }
 
 function compareIds(a: string, b: string): number {

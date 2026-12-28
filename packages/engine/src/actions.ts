@@ -1,17 +1,34 @@
-import { GAME_RULES, getVentureCard } from "@fortune-avenue/shared";
 import {
+  GAME_RULES,
+  PLOT_BUILDINGS,
+  PLOT_BUILDING_IDS,
+  getVentureCard,
+  isPlotBuildingId,
+} from "@fortune-avenue/shared";
+import {
+  afterBuildingFeePaid,
+  buildPlotOnTile,
   enterDebt,
+  estateBuyTargets,
   finishTurn,
+  forecloseShopForDebt,
   liquidateShop,
   liquidateStock,
   logEntry,
   moveStockPrice,
   offerRivalBuyout,
+  passAuction,
+  payWithAutoStocks,
   pickVentureCard,
+  placeAuctionBid,
+  renovatePlotProperty,
+  resolveLanding,
   resolveVentureCard,
   rollDie,
   runMovement,
+  settleBuildingFee,
   settleFeePayment,
+  startAuction,
   startMoveWithRoll,
 } from "./flow";
 import {
@@ -20,6 +37,9 @@ import {
   calculateShopFee,
   calculateStockPrice,
   calculateStockPriceWithPercent,
+  canBuildPlotBuilding,
+  countDistrictShops,
+  describeTile,
   findDistrict,
   findTile,
   gainCash,
@@ -27,7 +47,12 @@ import {
   maxBuyableShares,
   maxShopInvestment,
   movementExits,
+  ownedPropertyTiles,
   ownedShopTiles,
+  plotBuildingValue,
+  propertyDisplayName,
+  propertyShop,
+  propertyValue,
   requireTile,
   sharesMarketValueAll,
   shopLevel,
@@ -47,6 +72,27 @@ export function fail(code: GameErrorCode, message: string): ActionResult {
   return { ok: false, error: { code, message } };
 }
 
+function preRollPlotActions(state: GameState | PublicGameView, seat: number): GameAction[] {
+  const actions: GameAction[] = [];
+  const player = getPlayer(state, seat);
+  for (const tile of ownedPropertyTiles(state, seat)) {
+    actions.push({ type: "auctionShop", seat, tileId: tile.id });
+    const property = state.shopStates[tile.id];
+    if (tile.type !== "plot" || !property?.building) continue;
+    const refund = Math.floor(
+      (plotBuildingValue(property) * GAME_RULES.vacantPlot.renovationSalePercent) / 100,
+    );
+    for (const building of PLOT_BUILDING_IDS) {
+      if (building === property.building) continue;
+      const cost = GAME_RULES.vacantPlot.buildCosts[building];
+      if (player.cash + refund < cost) continue;
+      if (!canBuildPlotBuilding(state, building, tile.id)) continue;
+      actions.push({ type: "renovatePlot", seat, tileId: tile.id, building });
+    }
+  }
+  return actions;
+}
+
 export function getLegalActions(state: GameState | PublicGameView, seat: number): GameAction[] {
   if (!Number.isInteger(seat) || seat < 0 || seat >= state.players.length) return [];
   if (state.phase === "gameOver" || state.activeSeat !== seat) return [];
@@ -63,6 +109,7 @@ export function getLegalActions(state: GameState | PublicGameView, seat: number)
       if (movementExits(state.board, player.position, "backward").length > 0) {
         actions.push({ type: "chooseDirection", seat, direction: "backward" });
       }
+      actions.push(...preRollPlotActions(state, seat));
       return actions;
     }
     case "awaitRoll": {
@@ -73,6 +120,7 @@ export function getLegalActions(state: GameState | PublicGameView, seat: number)
           actions.push({ type: "sellStock", seat, districtId: district.id, shares });
         }
       }
+      actions.push(...preRollPlotActions(state, seat));
       return actions;
     }
     case "awaitExit": {
@@ -172,9 +220,70 @@ export function getLegalActions(state: GameState | PublicGameView, seat: number)
           actions.push({ type: "sellStock", seat, districtId: district.id, shares });
         }
       }
-      for (const tile of ownedShopTiles(state, seat)) {
+      for (const tile of ownedPropertyTiles(state, seat)) {
         actions.push({ type: "sellShop", seat, tileId: tile.id });
       }
+      return actions;
+    }
+    case "plotOffer": {
+      if (!pending || pending.type !== "plotOffer") return [];
+      const tile = findTile(state.board, pending.tileId);
+      if (!tile || tile.type !== "plot") return [];
+      const buyingPower = player.cash + sharesMarketValueAll(state, seat);
+      const actions: GameAction[] = [];
+      for (const building of PLOT_BUILDING_IDS) {
+        if (!canBuildPlotBuilding(state, building, tile.id)) continue;
+        if (buyingPower < GAME_RULES.vacantPlot.buildCosts[building]) continue;
+        actions.push({ type: "buyPlot", seat, tileId: tile.id, building });
+      }
+      actions.push({ type: "declinePlot", seat, tileId: tile.id });
+      return actions;
+    }
+    case "investTarget": {
+      if (!pending || pending.type !== "investTarget") return [];
+      return ownedShopTiles(state, seat)
+        .filter((tile) => calculateMaxInvestment(state, seat, tile.id) > 0)
+        .map((tile) => ({ type: "chooseInvestTarget", seat, sourceTileId: pending.sourceTileId, tileId: tile.id }));
+    }
+    case "circusOffer": {
+      if (!pending || pending.type !== "circusOffer") return [];
+      const stateOfPlot = state.shopStates[pending.tileId];
+      const actions: GameAction[] = [];
+      if (
+        stateOfPlot?.building === "circus" &&
+        (stateOfPlot.buildingLevel ?? 0) < GAME_RULES.vacantPlot.circus.maxUpgrades &&
+        player.cash >= GAME_RULES.vacantPlot.circus.upgradeCost
+      ) {
+        actions.push({ type: "expandCircus", seat, tileId: pending.tileId });
+      }
+      actions.push({ type: "skipCircus", seat, tileId: pending.tileId });
+      return actions;
+    }
+    case "balloonTravel": {
+      if (!pending || pending.type !== "balloonTravel") return [];
+      return state.board.tiles
+        .filter((tile) => tile.id !== pending.tileId)
+        .map((tile) => ({ type: "travelBalloon", seat, tileId: pending.tileId, destination: tile.id }));
+    }
+    case "estateOffer": {
+      if (!pending || pending.type !== "estateOffer") return [];
+      const actions: GameAction[] = estateBuyTargets(state, seat).map((targetTileId) => ({
+        type: "buyEstate" as const,
+        seat,
+        tileId: pending.tileId,
+        targetTileId,
+      }));
+      actions.push({ type: "skipEstate", seat, tileId: pending.tileId });
+      return actions;
+    }
+    case "auction": {
+      if (!pending || pending.type !== "auction" || pending.currentBidderSeat !== seat) return [];
+      const actions: GameAction[] = [];
+      const nextBid = pending.currentBid + GAME_RULES.auction.bidIncrement;
+      if (player.cash + sharesMarketValueAll(state, seat) >= nextBid) {
+        actions.push({ type: "auctionBid", seat });
+      }
+      actions.push({ type: "auctionPass", seat });
       return actions;
     }
     default:
@@ -261,6 +370,25 @@ export function getDefaultAction(state: GameState | PublicGameView, seat: number
       const firstShop = shops[0];
       return firstShop ? { type: "sellShop", seat, tileId: firstShop.tile.id } : null;
     }
+    case "plotOffer":
+      return pending?.type === "plotOffer" ? { type: "declinePlot", seat, tileId: pending.tileId } : null;
+    case "investTarget":
+      return pending?.type === "investTarget"
+        ? { type: "skipInvestTarget", seat, sourceTileId: pending.sourceTileId }
+        : null;
+    case "circusOffer":
+      return pending?.type === "circusOffer" ? { type: "skipCircus", seat, tileId: pending.tileId } : null;
+    case "balloonTravel": {
+      if (!pending || pending.type !== "balloonTravel") return null;
+      const destination = state.board.tiles.find((tile) => tile.id !== pending.tileId);
+      return destination
+        ? { type: "travelBalloon", seat, tileId: pending.tileId, destination: destination.id }
+        : null;
+    }
+    case "estateOffer":
+      return pending?.type === "estateOffer" ? { type: "skipEstate", seat, tileId: pending.tileId } : null;
+    case "auction":
+      return pending?.type === "auction" ? { type: "auctionPass", seat } : null;
     default:
       return null;
   }
@@ -377,8 +505,8 @@ function validateActionShape(state: GameState, action: GameAction): ActionResult
       const pending = pendingOfType(state, "ownShopInvest");
       const tile = findTile(state.board, action.tileId);
       const shopState = state.shopStates[action.tileId];
-      if (!pending || pending.tileId !== action.tileId || !tile?.shop || shopState?.owner !== action.seat) {
-        return fail("SHOP_STATE_MISMATCH", "You can only invest in your own shop when you land on it.");
+      if (!pending || pending.tileId !== action.tileId || !tile || !propertyShop(tile, shopState) || shopState?.owner !== action.seat) {
+        return fail("SHOP_STATE_MISMATCH", "You can only invest in your own shop or 3-Star Shop.");
       }
       if (!isInteger(action.amount) || action.amount < 1) return fail("INVALID_AMOUNT", "Investment must be a whole number of at least 1 G.");
       const max = pending.bankFunded
@@ -486,8 +614,147 @@ function validateActionShape(state: GameState, action: GameAction): ActionResult
       if (state.phase !== "debt") return wrongPhase(state, action);
       const stateOfShop = state.shopStates[action.tileId];
       const tile = findTile(state.board, action.tileId);
-      if (!tile?.shop || !stateOfShop) return fail("SHOP_NOT_FOUND", "Shop tile not found.");
-      if (stateOfShop.owner !== state.activeSeat) return fail("SHOP_STATE_MISMATCH", "You can only sell your own shops.");
+      if (!tile || (tile.type !== "shop" && tile.type !== "plot")) {
+        return fail("SHOP_NOT_FOUND", "Property tile not found.");
+      }
+      if (tile.type === "plot" && !stateOfShop?.building) return fail("SHOP_NOT_FOUND", "That plot has no building to sell.");
+      if (!stateOfShop) return fail("SHOP_NOT_FOUND", "Property tile not found.");
+      if (stateOfShop.owner !== state.activeSeat) return fail("SHOP_STATE_MISMATCH", "You can only sell your own properties.");
+      return { ok: true };
+    }
+    case "buyPlot": {
+      if (state.phase !== "plotOffer") return wrongPhase(state, action);
+      const pending = pendingOfType(state, "plotOffer");
+      if (!pending || pending.tileId !== action.tileId) return fail("PLOT_NOT_FOUND", "That plot is not on offer.");
+      const tile = findTile(state.board, action.tileId);
+      if (!tile || tile.type !== "plot") return fail("PLOT_NOT_FOUND", "Plot tile not found.");
+      if (!isPlotBuildingId(action.building)) return fail("INVALID_BUILDING", "Unknown building type.");
+      if (state.shopStates[action.tileId]?.owner !== null || state.shopStates[action.tileId]?.building) {
+        return fail("PLOT_NOT_FOUND", "That plot is already owned or built on.");
+      }
+      if (!canBuildPlotBuilding(state, action.building, tile.id)) {
+        return fail("BUILDING_LIMIT", `No more ${PLOT_BUILDINGS[action.building].name} buildings can be built.`);
+      }
+      const cost = GAME_RULES.vacantPlot.buildCosts[action.building];
+      if (player.cash + sharesMarketValueAll(state, state.activeSeat) < cost) {
+        return fail("INSUFFICIENT_CASH", "Cash plus stock value is not enough to build this building.");
+      }
+      return { ok: true };
+    }
+    case "declinePlot": {
+      if (state.phase !== "plotOffer") return wrongPhase(state, action);
+      const pending = pendingOfType(state, "plotOffer");
+      if (!pending || pending.tileId !== action.tileId) return fail("PLOT_NOT_FOUND", "That plot is not on offer.");
+      return { ok: true };
+    }
+    case "chooseInvestTarget": {
+      if (state.phase !== "investTarget") return wrongPhase(state, action);
+      const pending = pendingOfType(state, "investTarget");
+      if (!pending || pending.sourceTileId !== action.sourceTileId) return fail("SHOP_STATE_MISMATCH", "That investment chance is not open.");
+      const tile = findTile(state.board, action.tileId);
+      const shopState = state.shopStates[action.tileId];
+      if (!tile || !propertyShop(tile, shopState) || shopState?.owner !== state.activeSeat) {
+        return fail("SHOP_STATE_MISMATCH", "Choose a shop or 3-Star Shop you own.");
+      }
+      if (calculateMaxInvestment(state, state.activeSeat, action.tileId) <= 0) {
+        return fail("INVEST_LIMIT", "That shop cannot take an investment right now.");
+      }
+      return { ok: true };
+    }
+    case "skipInvestTarget": {
+      if (state.phase !== "investTarget") return wrongPhase(state, action);
+      const pending = pendingOfType(state, "investTarget");
+      if (!pending || pending.sourceTileId !== action.sourceTileId) return fail("SHOP_STATE_MISMATCH", "That investment chance is not open.");
+      return { ok: true };
+    }
+    case "expandCircus": {
+      if (state.phase !== "circusOffer") return wrongPhase(state, action);
+      const pending = pendingOfType(state, "circusOffer");
+      const plotState = state.shopStates[action.tileId];
+      if (!pending || pending.tileId !== action.tileId || plotState?.owner !== state.activeSeat || plotState.building !== "circus") {
+        return fail("PLOT_NOT_FOUND", "That Circus is not open for expansion.");
+      }
+      if ((plotState.buildingLevel ?? 0) >= GAME_RULES.vacantPlot.circus.maxUpgrades) {
+        return fail("BUILDING_LIMIT", "The Circus is already fully expanded.");
+      }
+      if (player.cash < GAME_RULES.vacantPlot.circus.upgradeCost) return fail("INSUFFICIENT_CASH", "Not enough cash to expand the Circus.");
+      return { ok: true };
+    }
+    case "skipCircus": {
+      if (state.phase !== "circusOffer") return wrongPhase(state, action);
+      const pending = pendingOfType(state, "circusOffer");
+      if (!pending || pending.tileId !== action.tileId) return fail("PLOT_NOT_FOUND", "That Circus is not open for expansion.");
+      return { ok: true };
+    }
+    case "travelBalloon": {
+      if (state.phase !== "balloonTravel") return wrongPhase(state, action);
+      const pending = pendingOfType(state, "balloonTravel");
+      if (!pending || pending.tileId !== action.tileId) return fail("PLOT_NOT_FOUND", "That Balloonport is not open for travel.");
+      if (typeof action.destination !== "string" || action.destination === action.tileId) {
+        return fail("UNKNOWN_TILE", "Choose any other tile as the destination.");
+      }
+      if (!findTile(state.board, action.destination)) return fail("UNKNOWN_TILE", "Destination tile not found.");
+      return { ok: true };
+    }
+    case "buyEstate": {
+      if (state.phase !== "estateOffer") return wrongPhase(state, action);
+      const pending = pendingOfType(state, "estateOffer");
+      if (!pending || pending.tileId !== action.tileId) return fail("PLOT_NOT_FOUND", "That Estate Agency is not open.");
+      if (!estateBuyTargets(state, state.activeSeat).includes(action.targetTileId)) {
+        return fail("INVALID_CHOICE", "Choose an unowned shop you can afford at base price.");
+      }
+      return { ok: true };
+    }
+    case "skipEstate": {
+      if (state.phase !== "estateOffer") return wrongPhase(state, action);
+      const pending = pendingOfType(state, "estateOffer");
+      if (!pending || pending.tileId !== action.tileId) return fail("PLOT_NOT_FOUND", "That Estate Agency is not open.");
+      return { ok: true };
+    }
+    case "renovatePlot": {
+      if (state.phase !== "awaitDirection" && state.phase !== "awaitRoll") return wrongPhase(state, action);
+      const tile = findTile(state.board, action.tileId);
+      const plotState = state.shopStates[action.tileId];
+      if (!tile || tile.type !== "plot" || !plotState || plotState.owner !== state.activeSeat || !plotState.building) {
+        return fail("PLOT_NOT_FOUND", "You can only renovate a plot building you own before rolling.");
+      }
+      if (!isPlotBuildingId(action.building)) return fail("INVALID_BUILDING", "Unknown building type.");
+      if (action.building === plotState.building) return fail("INVALID_BUILDING", "Choose a different building for the renovation.");
+      if (!canBuildPlotBuilding(state, action.building, tile.id)) {
+        return fail("BUILDING_LIMIT", `No more ${PLOT_BUILDINGS[action.building].name} buildings can be built.`);
+      }
+      const refund = Math.floor(
+        (plotBuildingValue(plotState) * GAME_RULES.vacantPlot.renovationSalePercent) / 100,
+      );
+      if (player.cash + refund < GAME_RULES.vacantPlot.buildCosts[action.building]) {
+        return fail("INSUFFICIENT_CASH", "Cash plus the old building's sale value is not enough for this renovation.");
+      }
+      return { ok: true };
+    }
+    case "auctionShop": {
+      if (state.phase !== "awaitDirection" && state.phase !== "awaitRoll") return wrongPhase(state, action);
+      const tile = findTile(state.board, action.tileId);
+      const property = state.shopStates[action.tileId];
+      if (!tile || (tile.type !== "shop" && tile.type !== "plot") || !property || property.owner !== state.activeSeat) {
+        return fail("AUCTION_UNAVAILABLE", "You can only auction a property you own before rolling.");
+      }
+      if (tile.type === "plot" && !property.building) return fail("AUCTION_UNAVAILABLE", "A vacant plot cannot be auctioned.");
+      return { ok: true };
+    }
+    case "auctionBid": {
+      if (state.phase !== "auction") return wrongPhase(state, action);
+      const pending = pendingOfType(state, "auction");
+      if (!pending || pending.currentBidderSeat !== action.seat) return fail("AUCTION_UNAVAILABLE", "It is not your turn to bid.");
+      const nextBid = pending.currentBid + GAME_RULES.auction.bidIncrement;
+      if (player.cash + sharesMarketValueAll(state, action.seat) < nextBid) {
+        return fail("AUCTION_BID_TOO_LOW", `Cash plus stock value is not enough to bid ${nextBid} G.`);
+      }
+      return { ok: true };
+    }
+    case "auctionPass": {
+      if (state.phase !== "auction") return wrongPhase(state, action);
+      const pending = pendingOfType(state, "auction");
+      if (!pending || pending.currentBidderSeat !== action.seat) return fail("AUCTION_UNAVAILABLE", "It is not your turn to bid.");
       return { ok: true };
     }
     default:
@@ -598,7 +865,7 @@ function applyValidatedAction(draft: GameState, action: GameAction): ActionResul
         {
           lines: [
             `New shop: expansion step 1, value ${shopValue(tile.shop, 0)} G.`,
-            `Owned shops in ${district?.name ?? "District"}: ${ownedShopsAfterPurchase(draft, tile.districtId, seat)} / ${draft.board.tiles.filter((candidate) => candidate.type === "shop" && candidate.districtId === tile.districtId).length}. Fee and capital multipliers update immediately.`,
+            `Owned properties in ${district?.name ?? "District"}: ${ownedShopsAfterPurchase(draft, tile.districtId, seat)} / ${countDistrictShops(draft, tile.districtId)}. Fee and capital multipliers update immediately.`,
             ...(tile.districtId
               ? [`${district?.name ?? "District"} share price is now ${calculateStockPrice(draft, tile.districtId)} G.`]
               : []),
@@ -623,7 +890,9 @@ function applyValidatedAction(draft: GameState, action: GameAction): ActionResul
       if (!pending) return { ok: false, error: { code: "WRONG_PHASE", message: "No shop is open for investment." } };
       const tile = requireTile(draft.board, pending.tileId);
       const shopState = draft.shopStates[pending.tileId];
-      if (!tile.shop || !shopState) return { ok: false, error: { code: "SHOP_NOT_FOUND", message: "Shop not found." } };
+      const shop = propertyShop(tile, shopState);
+      if (!shop || !shopState) return { ok: false, error: { code: "SHOP_NOT_FOUND", message: "Shop not found." } };
+      const targetName = propertyDisplayName(tile, shopState);
       const bankFunded = pending.bankFunded === true;
       if (!bankFunded) {
         player.cash -= action.amount;
@@ -631,9 +900,9 @@ function applyValidatedAction(draft: GameState, action: GameAction): ActionResul
       }
       shopState.invested += action.amount;
       draft.pending = null;
-      const newLevel = shopLevel(tile.shop, shopState.invested);
+      const newLevel = shopLevel(shop, shopState.invested);
       const extraValue = shopState.extraValue ?? 0;
-      const newValue = shopValue(tile.shop, shopState.invested, extraValue);
+      const newValue = shopValue(shop, shopState.invested, extraValue);
       const fee = calculateShopFee(draft, pending.tileId);
       const maxCapital = maxShopInvestment(draft, pending.tileId, seat);
       const newPrice = tile.districtId ? calculateStockPrice(draft, tile.districtId) : null;
@@ -641,11 +910,11 @@ function applyValidatedAction(draft: GameState, action: GameAction): ActionResul
         draft,
         "shop",
         bankFunded
-          ? `“${pending.cardTitle ?? "Venture card"}”: the Bank invests ${action.amount} G in ${tile.shop.name}.`
-          : `${player.name} invests ${action.amount} G in ${tile.shop.name}.`,
+          ? `“${pending.cardTitle ?? "Venture card"}”: the Bank invests ${action.amount} G in ${targetName}.`
+          : `${player.name} invests ${action.amount} G in ${targetName}.`,
         {
           lines: [
-            `Shop value is now ${newValue} G and level is now ${newLevel}. Current fee: ${fee} G.`,
+            `Property value is now ${newValue} G and level is now ${newLevel}. Current fee: ${fee} G.`,
             `Invested capital: ${shopState.invested} / ${maxCapital} G.`,
             ...(newPrice !== null && tile.districtId
               ? [`${findDistrict(draft.board, tile.districtId)?.name ?? "District"} share price is now ${newPrice} G.`]
@@ -654,7 +923,7 @@ function applyValidatedAction(draft: GameState, action: GameAction): ActionResul
               ? "Bank-funded investment: no cash was paid."
               : `Investment budget used this turn: ${draft.turnInvestmentUsed} / ${GAME_RULES.investment.turnLimit} G.`,
           ],
-          changes: bankFunded ? [] : [{ seat, label: `Invested in ${tile.shop.name}`, amount: -action.amount }],
+          changes: bankFunded ? [] : [{ seat, label: `Invested in ${targetName}`, amount: -action.amount }],
         },
       );
       finishTurn(draft);
@@ -665,7 +934,7 @@ function applyValidatedAction(draft: GameState, action: GameAction): ActionResul
       if (!pending) return { ok: false, error: { code: "WRONG_PHASE", message: "No shop is open for investment." } };
       const tile = requireTile(draft.board, pending.tileId);
       draft.pending = null;
-      logEntry(draft, "shop", `${player.name} does not invest in ${tile.shop?.name ?? "the shop"} this turn.`);
+      logEntry(draft, "shop", `${player.name} does not invest in ${propertyDisplayName(tile, draft.shopStates[pending.tileId])} this turn.`);
       finishTurn(draft);
       return { ok: true };
     }
@@ -673,18 +942,36 @@ function applyValidatedAction(draft: GameState, action: GameAction): ActionResul
       const pending = pendingOfType(draft, "rivalShop");
       if (!pending) return { ok: false, error: { code: "WRONG_PHASE", message: "No fee is due." } };
       draft.pending = null;
-      const feeDistrictId = requireTile(draft.board, pending.tileId).districtId as string;
-      const feeHolders = draft.players.map((holder) => ({
-        seat: holder.seat,
-        shares: holder.shares[feeDistrictId] ?? 0,
-      }));
-      const feeSettlement = calculateFeeSettlement(pending.fee, feeHolders, seat);
-      if (player.cash >= feeSettlement.payerNetCost) {
-        settleFeePayment(draft, seat, pending.ownerSeat, pending.tileId, pending.fee);
-        offerRivalBuyout(draft, seat, pending.tileId, pending.fee);
+      const tile = requireTile(draft.board, pending.tileId);
+      const property = draft.shopStates[pending.tileId];
+      const shopLike = propertyShop(tile, property) !== null && (tile.type === "shop" || property?.building === "threeStarShop");
+      if (shopLike) {
+        const feeDistrictId = tile.districtId as string;
+        const feeHolders = draft.players.map((holder) => ({
+          seat: holder.seat,
+          shares: holder.shares[feeDistrictId] ?? 0,
+        }));
+        const feeSettlement = calculateFeeSettlement(pending.fee, feeHolders, seat);
+        if (player.cash >= feeSettlement.payerNetCost) {
+          settleFeePayment(draft, seat, pending.ownerSeat, pending.tileId, pending.fee);
+          offerRivalBuyout(draft, seat, pending.tileId, pending.fee);
+        } else {
+          enterDebt(draft, seat, {
+            reason: "fee",
+            amountDue: pending.fee,
+            creditorSeat: pending.ownerSeat,
+            tileId: pending.tileId,
+            cardTitle: null,
+          });
+        }
+        return { ok: true };
+      }
+      if (player.cash >= pending.fee) {
+        settleBuildingFee(draft, seat, pending.ownerSeat, pending.tileId, pending.fee);
+        afterBuildingFeePaid(draft, seat, pending.ownerSeat, pending.tileId, pending.fee);
       } else {
         enterDebt(draft, seat, {
-          reason: "fee",
+          reason: "buildingFee",
           amountDue: pending.fee,
           creditorSeat: pending.ownerSeat,
           tileId: pending.tileId,
@@ -695,31 +982,35 @@ function applyValidatedAction(draft: GameState, action: GameAction): ActionResul
     }
     case "forceBuy": {
       const pending = pendingOfType(draft, "rivalBuyout");
-      if (!pending) return { ok: false, error: { code: "WRONG_PHASE", message: "No shop buyout is open." } };
+      if (!pending) return { ok: false, error: { code: "WRONG_PHASE", message: "No property buyout is open." } };
       const tile = requireTile(draft.board, pending.tileId);
       const shopState = draft.shopStates[pending.tileId];
       const owner = getPlayer(draft, pending.ownerSeat);
-      if (!tile.shop || !shopState) return { ok: false, error: { code: "SHOP_NOT_FOUND", message: "Shop not found." } };
+      if (!shopState) return { ok: false, error: { code: "SHOP_NOT_FOUND", message: "Property not found." } };
+      const name = propertyDisplayName(tile, shopState);
       const cost = pending.forceBuyCost;
-      const value = shopValue(tile.shop, shopState.invested, shopState.extraValue ?? 0);
+      const value = propertyValue(tile, shopState);
       const sellerCut = Math.min(cost, value * GAME_RULES.forceBuy.sellerMultiplier);
       const bankCut = cost - sellerCut;
       player.cash -= cost;
       gainCash(owner, sellerCut);
       shopState.owner = seat;
       draft.pending = null;
+      const shop = propertyShop(tile, shopState);
       logEntry(
         draft,
         "shop",
-        `${player.name} buys out ${tile.shop.name} from ${owner.name} for ${cost} G (${GAME_RULES.forceBuy.multiplier} × ${value} G value).`,
+        `${player.name} buys out ${name} from ${owner.name} for ${cost} G (${GAME_RULES.forceBuy.multiplier} × ${value} G value).`,
         {
           lines: [
             `Fee ${pending.feePaid} G was paid first. ${owner.name} receives ${sellerCut} G (${GAME_RULES.forceBuy.sellerMultiplier} × value); the Bank keeps ${bankCut} G.`,
-            `The shop keeps its level ${shopLevel(tile.shop, shopState.invested)} and ${value} G value.`,
+            shop
+              ? `The property keeps its level ${shopLevel(shop, shopState.invested)} and ${value} G value.`
+              : `The building keeps its ${value} G value and upgrades.`,
           ],
           changes: [
-            { seat, label: `Bought out ${tile.shop.name}`, amount: -cost },
-            { seat: owner.seat, label: `Sold ${tile.shop.name} to ${player.name}`, amount: sellerCut },
+            { seat, label: `Bought out ${name}`, amount: -cost },
+            { seat: owner.seat, label: `Sold ${name} to ${player.name}`, amount: sellerCut },
           ],
         },
       );
@@ -728,10 +1019,11 @@ function applyValidatedAction(draft: GameState, action: GameAction): ActionResul
     }
     case "declineBuyout": {
       const pending = pendingOfType(draft, "rivalBuyout");
-      if (!pending) return { ok: false, error: { code: "WRONG_PHASE", message: "No shop buyout is open." } };
+      if (!pending) return { ok: false, error: { code: "WRONG_PHASE", message: "No property buyout is open." } };
       const tile = requireTile(draft.board, pending.tileId);
+      const name = propertyDisplayName(tile, draft.shopStates[pending.tileId]);
       draft.pending = null;
-      logEntry(draft, "shop", `${player.name} declines to buy out ${tile.shop?.name ?? "the shop"} and keeps their cash.`);
+      logEntry(draft, "shop", `${player.name} declines to buy out ${name} and keeps their cash.`);
       finishTurn(draft);
       return { ok: true };
     }
@@ -843,7 +1135,190 @@ function applyValidatedAction(draft: GameState, action: GameAction): ActionResul
       return { ok: true };
     }
     case "sellShop": {
-      liquidateShop(draft, seat, action.tileId);
+      const tile = requireTile(draft.board, action.tileId);
+      if (tile.type === "plot") {
+        liquidateShop(draft, seat, action.tileId);
+      } else {
+        forecloseShopForDebt(draft, seat, action.tileId);
+      }
+      return { ok: true };
+    }
+    case "buyPlot": {
+      const pending = pendingOfType(draft, "plotOffer");
+      if (!pending) return { ok: false, error: { code: "WRONG_PHASE", message: "No plot is on offer." } };
+      const tile = requireTile(draft.board, pending.tileId);
+      const building = action.building;
+      const cost = GAME_RULES.vacantPlot.buildCosts[building];
+      draft.pending = null;
+      const payment = payWithAutoStocks(draft, player, cost, propertyDisplayName(tile, draft.shopStates[pending.tileId]));
+      if (payment.lines.length > 0) {
+        logEntry(draft, "stock", `${player.name} sells stocks to help pay for a new building.`, {
+          lines: payment.lines,
+          changes: payment.changes,
+        });
+      }
+      buildPlotOnTile(draft, pending.tileId, seat, building);
+      const state = draft.shopStates[pending.tileId];
+      const name = propertyDisplayName(tile, state);
+      const district = tile.districtId ? findDistrict(draft.board, tile.districtId) : undefined;
+      logEntry(draft, "shop", `${player.name} buys the vacant plot and builds a ${name} for ${cost} G.`, {
+        lines: [
+          `Cost includes the ${GAME_RULES.vacantPlot.landValue} G plot and the building. Property value: ${propertyValue(tile, state)} G.`,
+          PLOT_BUILDINGS[building].summary,
+          ...(tile.districtId
+            ? [`${district?.name ?? "District"} share price is now ${calculateStockPrice(draft, tile.districtId)} G.`]
+            : []),
+        ],
+        changes: [{ seat, label: `Built ${name}`, amount: -cost }],
+      });
+      finishTurn(draft);
+      return { ok: true };
+    }
+    case "declinePlot": {
+      const pending = pendingOfType(draft, "plotOffer");
+      if (!pending) return { ok: false, error: { code: "WRONG_PHASE", message: "No plot is on offer." } };
+      draft.pending = null;
+      logEntry(draft, "shop", `${player.name} declines to buy the vacant plot.`);
+      finishTurn(draft);
+      return { ok: true };
+    }
+    case "chooseInvestTarget": {
+      const pending = pendingOfType(draft, "investTarget");
+      if (!pending) return { ok: false, error: { code: "WRONG_PHASE", message: "No investment target choice is open." } };
+      const target = requireTile(draft.board, action.tileId);
+      const maxInvestment = calculateMaxInvestment(draft, seat, action.tileId);
+      draft.pending = { type: "ownShopInvest", tileId: action.tileId, maxInvestment, origin: "landing" };
+      draft.phase = "ownShopInvest";
+      logEntry(
+        draft,
+        "shop",
+        `${player.name} chooses ${propertyDisplayName(target, draft.shopStates[action.tileId])} and may invest up to ${maxInvestment} G.`,
+      );
+      return { ok: true };
+    }
+    case "skipInvestTarget": {
+      const pending = pendingOfType(draft, "investTarget");
+      if (!pending) return { ok: false, error: { code: "WRONG_PHASE", message: "No investment target choice is open." } };
+      const source = requireTile(draft.board, pending.sourceTileId);
+      draft.pending = null;
+      logEntry(
+        draft,
+        "shop",
+        `${player.name} visits ${propertyDisplayName(source, draft.shopStates[pending.sourceTileId])} and does not invest.`,
+      );
+      finishTurn(draft);
+      return { ok: true };
+    }
+    case "expandCircus": {
+      const pending = pendingOfType(draft, "circusOffer");
+      if (!pending) return { ok: false, error: { code: "WRONG_PHASE", message: "No Circus expansion is open." } };
+      const tile = requireTile(draft.board, pending.tileId);
+      const plotState = draft.shopStates[pending.tileId];
+      if (!plotState) return { ok: false, error: { code: "PLOT_NOT_FOUND", message: "Circus not found." } };
+      const { upgradeCost, fees } = GAME_RULES.vacantPlot.circus;
+      player.cash -= upgradeCost;
+      plotState.buildingLevel = (plotState.buildingLevel ?? 0) + 1;
+      draft.pending = null;
+      logEntry(draft, "shop", `${player.name} pays ${upgradeCost} G to expand the Circus to level ${plotState.buildingLevel}.`, {
+        lines: [
+          `New landing fee: ${fees[plotState.buildingLevel]} G.`,
+          `Property value is now ${propertyValue(tile, plotState)} G.`,
+        ],
+        changes: [{ seat, label: `Expanded Circus`, amount: -upgradeCost }],
+      });
+      finishTurn(draft);
+      return { ok: true };
+    }
+    case "skipCircus": {
+      const pending = pendingOfType(draft, "circusOffer");
+      if (!pending) return { ok: false, error: { code: "WRONG_PHASE", message: "No Circus expansion is open." } };
+      const tile = requireTile(draft.board, pending.tileId);
+      draft.pending = null;
+      logEntry(
+        draft,
+        "shop",
+        `${player.name} visits ${propertyDisplayName(tile, draft.shopStates[pending.tileId])} and does not expand it.`,
+      );
+      finishTurn(draft);
+      return { ok: true };
+    }
+    case "travelBalloon": {
+      const pending = pendingOfType(draft, "balloonTravel");
+      if (!pending) return { ok: false, error: { code: "WRONG_PHASE", message: "No Balloonport travel is open." } };
+      const target = requireTile(draft.board, action.destination);
+      draft.pending = null;
+      player.position = target.id;
+      if (draft.movement) draft.movement.path.push(target.id);
+      player.directionChoice = true;
+      logEntry(draft, "move", `${player.name} flies by Balloonport to ${describeTile(draft, target.id)}.`, {
+        lines: [`${player.name} may choose direction on their next turn.`],
+      });
+      draft.phase = "moving";
+      resolveLanding(draft, target);
+      return { ok: true };
+    }
+    case "buyEstate": {
+      const pending = pendingOfType(draft, "estateOffer");
+      if (!pending) return { ok: false, error: { code: "WRONG_PHASE", message: "No Estate Agency purchase is open." } };
+      const target = requireTile(draft.board, action.targetTileId);
+      if (target.type !== "shop" || !target.shop) return { ok: false, error: { code: "SHOP_NOT_FOUND", message: "Shop not found." } };
+      const shopState = draft.shopStates[target.id];
+      if (!shopState) return { ok: false, error: { code: "SHOP_NOT_FOUND", message: "Shop not found." } };
+      const cost = target.shop.basePrice;
+      const name = target.shop.name;
+      draft.pending = null;
+      const payment = payWithAutoStocks(draft, player, cost, name);
+      if (payment.lines.length > 0) {
+        logEntry(draft, "stock", `${player.name} sells stocks to help pay the Estate Agency price for ${name}.`, {
+          lines: payment.lines,
+          changes: payment.changes,
+        });
+      }
+      shopState.owner = seat;
+      const district = target.districtId ? findDistrict(draft.board, target.districtId) : undefined;
+      logEntry(draft, "shop", `${player.name} buys ${name} through the Estate Agency for its base price of ${cost} G.`, {
+        lines: [
+          `Owned by ${player.name}; existing investment and value stay unchanged.`,
+          ...(target.districtId
+            ? [`${district?.name ?? "District"} share price is now ${calculateStockPrice(draft, target.districtId)} G.`]
+            : []),
+        ],
+        changes: [{ seat, label: `Bought ${name}`, amount: -cost }],
+      });
+      finishTurn(draft);
+      return { ok: true };
+    }
+    case "skipEstate": {
+      const pending = pendingOfType(draft, "estateOffer");
+      if (!pending) return { ok: false, error: { code: "WRONG_PHASE", message: "No Estate Agency purchase is open." } };
+      draft.pending = null;
+      logEntry(draft, "shop", `${player.name} visits the Estate Agency and buys no shop.`);
+      finishTurn(draft);
+      return { ok: true };
+    }
+    case "renovatePlot": {
+      renovatePlotProperty(draft, seat, action.tileId, action.building);
+      return { ok: true };
+    }
+    case "auctionShop": {
+      const tile = requireTile(draft.board, action.tileId);
+      const property = draft.shopStates[action.tileId];
+      const resumePhase = draft.phase === "awaitDirection" ? "awaitDirection" : "awaitRoll";
+      startAuction(draft, {
+        kind: "voluntary",
+        tileId: action.tileId,
+        sellerSeat: seat,
+        startingBid: propertyValue(tile, property),
+        resumePhase,
+      });
+      return { ok: true };
+    }
+    case "auctionBid": {
+      placeAuctionBid(draft, seat);
+      return { ok: true };
+    }
+    case "auctionPass": {
+      passAuction(draft, seat);
       return { ok: true };
     }
     default:
@@ -854,7 +1329,7 @@ function applyValidatedAction(draft: GameState, action: GameAction): ActionResul
 function ownedShopsAfterPurchase(draft: GameState, districtId: string, seat: number): number {
   let count = 0;
   for (const tile of draft.board.tiles) {
-    if (tile.type !== "shop" || tile.districtId !== districtId) continue;
+    if ((tile.type !== "shop" && tile.type !== "plot") || tile.districtId !== districtId) continue;
     if (draft.shopStates[tile.id]?.owner === seat) count += 1;
   }
   return count;

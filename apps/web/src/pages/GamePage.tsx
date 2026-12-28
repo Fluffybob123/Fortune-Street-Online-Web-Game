@@ -14,7 +14,13 @@ import { GameBoard } from "../components/game/GameBoard";
 import { PlayerPanel } from "../components/game/PlayerPanel";
 import { DistrictPanel } from "../components/game/DistrictPanel";
 import { EventLog } from "../components/game/EventLog";
-import { AbandonConfirmDialog, GameDialogs, GameOverDialog, StockSellDialog } from "../components/game/GameDialogs";
+import {
+  AbandonConfirmDialog,
+  GameDialogs,
+  GameOverDialog,
+  ManagePropertiesDialog,
+  StockSellDialog,
+} from "../components/game/GameDialogs";
 
 const HOP_MS = 260;
 const HOP_TAIL_MS = 200;
@@ -52,6 +58,7 @@ export function GamePage() {
   const [errorToast, setErrorToast] = useState<ErrorToast | null>(null);
   const [showAbandon, setShowAbandon] = useState(false);
   const [showStockSell, setShowStockSell] = useState(false);
+  const [showManageProperties, setShowManageProperties] = useState(false);
 
   // The movement path already present on mount (a resumed save) counts as animated.
   const lastAnimRef = useRef<{ seq: number; length: number }>({
@@ -175,11 +182,18 @@ export function GamePage() {
   const canSellBeforeRoll = Boolean(
     view && view.phase === "awaitRoll" && view.players[view.activeSeat]?.controller === "human" && !isAnimating,
   );
+  const canManageBeforeRoll = Boolean(
+    view &&
+      (view.phase === "awaitRoll" || view.phase === "awaitDirection") &&
+      view.players[view.activeSeat]?.controller === "human" &&
+      !isAnimating,
+  );
 
-  // The pre-roll stock dialog is only valid while a human is waiting to roll.
+  // The pre-roll dialogs are only valid while a human is waiting to roll.
   useEffect(() => {
     if (!canSellBeforeRoll) setShowStockSell(false);
-  }, [canSellBeforeRoll]);
+    if (!canManageBeforeRoll) setShowManageProperties(false);
+  }, [canSellBeforeRoll, canManageBeforeRoll]);
 
   const reportError = useCallback((message: string) => {
     setErrorToast({ id: Date.now(), message });
@@ -219,6 +233,7 @@ export function GamePage() {
     setErrorToast(null);
     setShowAbandon(false);
     setShowStockSell(false);
+    setShowManageProperties(false);
     setIsAnimating(false);
     setAnimatingSeat(null);
     lastAnimRef.current = { seq: 0, length: 0 };
@@ -285,6 +300,7 @@ export function GamePage() {
               onAction={handleAction}
               busy={isAnimating}
               onSellStocks={() => setShowStockSell(true)}
+              onManageProperties={canManageBeforeRoll ? () => setShowManageProperties(true) : undefined}
             />
             <GameBoard
               view={view}
@@ -297,8 +313,9 @@ export function GamePage() {
             />
             <p className="mt-1.5 px-1 text-[0.68rem] font-bold text-ink-soft">
               Tap the highlighted exit tile or use the exit buttons above when you must choose a path. Tile badges show
-              Buy price for unowned shops and Rent for owned shops. Hover or focus a tile for details. On a narrow screen,
-              swipe the board sideways to see all tiles.
+              Buy/Build prices for unowned shops and plots, and Rent/Fee for owned ones. Before you roll, use Manage
+              properties to renovate a plot building or start an auction. Hover or focus a tile for details. On a narrow
+              screen, swipe the board sideways to see all tiles.
             </p>
           </div>
 
@@ -324,6 +341,17 @@ export function GamePage() {
 
       {!isAnimating && view.phase !== "gameOver" ? (
         <GameDialogs view={view} busy={isAnimating} onAction={handleAction} />
+      ) : null}
+
+      {activePlayer.controller === "human" ? (
+        <ManagePropertiesDialog
+          open={showManageProperties && canManageBeforeRoll}
+          view={view}
+          player={activePlayer}
+          busy={isAnimating}
+          onAction={handleAction}
+          onClose={() => setShowManageProperties(false)}
+        />
       ) : null}
 
       {activePlayer.controller === "human" ? (

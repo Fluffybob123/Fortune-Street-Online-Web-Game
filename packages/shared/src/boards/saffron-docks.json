@@ -105,18 +105,13 @@
     },
     {
       "id": "sd-06",
-      "type": "shop",
+      "type": "plot",
       "x": 6,
       "y": 2,
       "exits": [
         "sd-07"
       ],
-      "districtId": "saffron-quay",
-      "shop": {
-        "name": "Pepper Pot",
-        "basePrice": 420,
-        "baseFee": 90
-      }
+      "districtId": "saffron-quay"
     },
     {
       "id": "sd-07",
@@ -184,18 +179,13 @@
     },
     {
       "id": "sd-12",
-      "type": "shop",
+      "type": "plot",
       "x": 12,
       "y": 2,
       "exits": [
         "sd-13"
       ],
-      "districtId": "tideglass",
-      "shop": {
-        "name": "Pearl Jug",
-        "basePrice": 600,
-        "baseFee": 120
-      }
+      "districtId": "tideglass"
     },
     {
       "id": "sd-13",
@@ -264,18 +254,13 @@
     },
     {
       "id": "sd-18",
-      "type": "shop",
+      "type": "plot",
       "x": 14,
       "y": 6,
       "exits": [
         "sd-19"
       ],
-      "districtId": "coral-row",
-      "shop": {
-        "name": "Anemone Art",
-        "basePrice": 820,
-        "baseFee": 160
-      }
+      "districtId": "coral-row"
     },
     {
       "id": "sd-19",
@@ -353,22 +338,17 @@
     },
     {
       "id": "sd-25",
-      "type": "shop",
+      "type": "plot",
       "x": 7,
       "y": 6,
       "exits": [
         "sd-26"
       ],
-      "districtId": "blue-heron",
-      "shop": {
-        "name": "Ferry Chart",
-        "basePrice": 1080,
-        "baseFee": 200
-      }
+      "districtId": "blue-heron"
     },
     {
       "id": "sd-26",
-      "type": "rest",
+      "type": "boon",
       "x": 6,
       "y": 6,
       "exits": [
@@ -432,18 +412,13 @@
     },
     {
       "id": "sd-31",
-      "type": "shop",
+      "type": "plot",
       "x": 1,
       "y": 6,
       "exits": [
         "sd-32"
       ],
-      "districtId": "plum-sail",
-      "shop": {
-        "name": "Moon Mast",
-        "basePrice": 1440,
-        "baseFee": 260
-      }
+      "districtId": "plum-sail"
     },
     {
       "id": "sd-32",
@@ -466,7 +441,7 @@
     },
     {
       "id": "sd-34",
-      "type": "venture",
+      "type": "boom",
       "x": 1,
       "y": 3,
       "exits": [

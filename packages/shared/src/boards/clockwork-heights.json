@@ -99,18 +99,13 @@
     },
     {
       "id": "ch-t06",
-      "type": "shop",
+      "type": "plot",
       "x": 10,
       "y": 1,
       "exits": [
         "ch-t07"
       ],
-      "districtId": "brassworks",
-      "shop": {
-        "name": "Steam Whistle",
-        "basePrice": 600,
-        "baseFee": 120
-      }
+      "districtId": "brassworks"
     },
     {
       "id": "ch-t07",
@@ -225,18 +220,13 @@
     },
     {
       "id": "ch-t15",
-      "type": "shop",
+      "type": "plot",
       "x": 5,
       "y": 3,
       "exits": [
         "ch-t16"
       ],
-      "districtId": "cogwheel-close",
-      "shop": {
-        "name": "Pendulum Pen",
-        "basePrice": 1000,
-        "baseFee": 180
-      }
+      "districtId": "cogwheel-close"
     },
     {
       "id": "ch-t16",
@@ -342,19 +332,14 @@
     },
     {
       "id": "ch-b04",
-      "type": "shop",
+      "type": "plot",
       "x": 7,
       "y": 7,
       "exits": [
         "ch-b05",
         "ch-a02"
       ],
-      "districtId": "lantern-lofts",
-      "shop": {
-        "name": "Chimney Charm",
-        "basePrice": 1300,
-        "baseFee": 230
-      }
+      "districtId": "lantern-lofts"
     },
     {
       "id": "ch-b05",
@@ -444,18 +429,13 @@
     },
     {
       "id": "ch-b11",
-      "type": "shop",
+      "type": "plot",
       "x": 11,
       "y": 10,
       "exits": [
         "ch-b12"
       ],
-      "districtId": "velvet-verge",
-      "shop": {
-        "name": "Loom & Lace",
-        "basePrice": 1600,
-        "baseFee": 290
-      }
+      "districtId": "velvet-verge"
     },
     {
       "id": "ch-b12",
@@ -498,7 +478,7 @@
     },
     {
       "id": "ch-b15",
-      "type": "rest",
+      "type": "boon",
       "x": 7,
       "y": 10,
       "exits": [
@@ -545,7 +525,7 @@
     },
     {
       "id": "ch-b20",
-      "type": "venture",
+      "type": "boom",
       "x": 4,
       "y": 8,
       "exits": [
