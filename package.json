@@ -1,0 +1,31 @@
+{
+  "name": "fortune-avenue",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/web",
+    "packages/shared",
+    "packages/engine"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace @fortune-avenue/web",
+    "build": "npm run build --workspace @fortune-avenue/web",
+    "preview": "npm run preview --workspace @fortune-avenue/web",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.19.0",
+    "@types/node": "^22.13.1",
+    "eslint": "^9.19.0",
+    "eslint-plugin-react-hooks": "^5.1.0",
+    "eslint-plugin-react-refresh": "^0.4.18",
+    "globals": "^15.14.0",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.23.0",
+    "vitest": "^3.0.5"
+  }
+}

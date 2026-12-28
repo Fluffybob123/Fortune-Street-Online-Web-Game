@@ -1,0 +1,477 @@
+{
+  "schemaVersion": 1,
+  "id": "saffron-docks",
+  "name": "Saffron Docks",
+  "description": "Five busy quays wrap a sunlit harbor. Hop the pier gates, dodge steep dock fees, and turn a spice stall into a trading house beside the saffron sea.",
+  "theme": "Sunlit Harbor",
+  "startingCash": 2500,
+  "targetNetWorth": 15000,
+  "districts": [
+    {
+      "id": "saffron-quay",
+      "name": "Saffron Quay",
+      "color": "#9a5b17",
+      "baseStockPrice": 120
+    },
+    {
+      "id": "tideglass",
+      "name": "Tideglass",
+      "color": "#0f766e",
+      "baseStockPrice": 160
+    },
+    {
+      "id": "coral-row",
+      "name": "Coral Row",
+      "color": "#b23a3a",
+      "baseStockPrice": 200
+    },
+    {
+      "id": "blue-heron",
+      "name": "Blue Heron",
+      "color": "#1f5aa6",
+      "baseStockPrice": 260
+    },
+    {
+      "id": "plum-sail",
+      "name": "Plum Sail",
+      "color": "#6d3fa0",
+      "baseStockPrice": 320
+    }
+  ],
+  "tiles": [
+    {
+      "id": "sd-01",
+      "type": "shop",
+      "x": 1,
+      "y": 2,
+      "exits": [
+        "sd-02"
+      ],
+      "districtId": "saffron-quay",
+      "shop": {
+        "name": "Saffron Stall",
+        "basePrice": 300,
+        "baseFee": 60
+      }
+    },
+    {
+      "id": "sd-02",
+      "type": "shop",
+      "x": 2,
+      "y": 2,
+      "exits": [
+        "sd-03"
+      ],
+      "districtId": "saffron-quay",
+      "shop": {
+        "name": "Turmeric Tin",
+        "basePrice": 340,
+        "baseFee": 70
+      }
+    },
+    {
+      "id": "sd-03",
+      "type": "suit",
+      "x": 3,
+      "y": 2,
+      "exits": [
+        "sd-04"
+      ],
+      "suit": "heart"
+    },
+    {
+      "id": "sd-04",
+      "type": "bank",
+      "x": 4,
+      "y": 2,
+      "exits": [
+        "sd-05"
+      ]
+    },
+    {
+      "id": "sd-05",
+      "type": "shop",
+      "x": 5,
+      "y": 2,
+      "exits": [
+        "sd-06"
+      ],
+      "districtId": "saffron-quay",
+      "shop": {
+        "name": "Clove Cupboard",
+        "basePrice": 380,
+        "baseFee": 80
+      }
+    },
+    {
+      "id": "sd-06",
+      "type": "shop",
+      "x": 6,
+      "y": 2,
+      "exits": [
+        "sd-07"
+      ],
+      "districtId": "saffron-quay",
+      "shop": {
+        "name": "Pepper Pot",
+        "basePrice": 420,
+        "baseFee": 90
+      }
+    },
+    {
+      "id": "sd-07",
+      "type": "suit",
+      "x": 7,
+      "y": 2,
+      "exits": [
+        "sd-08"
+      ],
+      "suit": "spade"
+    },
+    {
+      "id": "sd-08",
+      "type": "shop",
+      "x": 8,
+      "y": 2,
+      "exits": [
+        "sd-09"
+      ],
+      "districtId": "tideglass",
+      "shop": {
+        "name": "Tideglass Jar",
+        "basePrice": 450,
+        "baseFee": 90
+      }
+    },
+    {
+      "id": "sd-09",
+      "type": "shop",
+      "x": 9,
+      "y": 2,
+      "exits": [
+        "sd-10"
+      ],
+      "districtId": "tideglass",
+      "shop": {
+        "name": "Sea Salt Shop",
+        "basePrice": 500,
+        "baseFee": 100
+      }
+    },
+    {
+      "id": "sd-10",
+      "type": "rest",
+      "x": 10,
+      "y": 2,
+      "exits": [
+        "sd-11"
+      ]
+    },
+    {
+      "id": "sd-11",
+      "type": "shop",
+      "x": 11,
+      "y": 2,
+      "exits": [
+        "sd-12"
+      ],
+      "districtId": "tideglass",
+      "shop": {
+        "name": "Kelp & Co.",
+        "basePrice": 550,
+        "baseFee": 110
+      }
+    },
+    {
+      "id": "sd-12",
+      "type": "shop",
+      "x": 12,
+      "y": 2,
+      "exits": [
+        "sd-13"
+      ],
+      "districtId": "tideglass",
+      "shop": {
+        "name": "Pearl Jug",
+        "basePrice": 600,
+        "baseFee": 120
+      }
+    },
+    {
+      "id": "sd-13",
+      "type": "venture",
+      "x": 13,
+      "y": 2,
+      "exits": [
+        "sd-14"
+      ]
+    },
+    {
+      "id": "sd-14",
+      "type": "shop",
+      "x": 14,
+      "y": 2,
+      "exits": [
+        "sd-15",
+        "sd-17"
+      ],
+      "districtId": "coral-row",
+      "shop": {
+        "name": "Coral Comb",
+        "basePrice": 650,
+        "baseFee": 130
+      }
+    },
+    {
+      "id": "sd-15",
+      "type": "shop",
+      "x": 14,
+      "y": 3,
+      "exits": [
+        "sd-16"
+      ],
+      "districtId": "coral-row",
+      "shop": {
+        "name": "Shell Stall",
+        "basePrice": 700,
+        "baseFee": 140
+      }
+    },
+    {
+      "id": "sd-16",
+      "type": "suit",
+      "x": 14,
+      "y": 4,
+      "exits": [
+        "sd-17"
+      ],
+      "suit": "diamond"
+    },
+    {
+      "id": "sd-17",
+      "type": "shop",
+      "x": 14,
+      "y": 5,
+      "exits": [
+        "sd-18"
+      ],
+      "districtId": "coral-row",
+      "shop": {
+        "name": "Red Reef Rug",
+        "basePrice": 760,
+        "baseFee": 150
+      }
+    },
+    {
+      "id": "sd-18",
+      "type": "shop",
+      "x": 14,
+      "y": 6,
+      "exits": [
+        "sd-19"
+      ],
+      "districtId": "coral-row",
+      "shop": {
+        "name": "Anemone Art",
+        "basePrice": 820,
+        "baseFee": 160
+      }
+    },
+    {
+      "id": "sd-19",
+      "type": "broker",
+      "x": 13,
+      "y": 6,
+      "exits": [
+        "sd-20"
+      ]
+    },
+    {
+      "id": "sd-20",
+      "type": "shop",
+      "x": 12,
+      "y": 6,
+      "exits": [
+        "sd-21"
+      ],
+      "districtId": "blue-heron",
+      "shop": {
+        "name": "Heron Hat",
+        "basePrice": 900,
+        "baseFee": 170
+      }
+    },
+    {
+      "id": "sd-21",
+      "type": "shop",
+      "x": 11,
+      "y": 6,
+      "exits": [
+        "sd-22"
+      ],
+      "districtId": "blue-heron",
+      "shop": {
+        "name": "Blue Sail",
+        "basePrice": 960,
+        "baseFee": 180
+      }
+    },
+    {
+      "id": "sd-22",
+      "type": "warp",
+      "x": 10,
+      "y": 6,
+      "exits": [
+        "sd-23"
+      ],
+      "warpTo": "sd-14"
+    },
+    {
+      "id": "sd-23",
+      "type": "shop",
+      "x": 9,
+      "y": 6,
+      "exits": [
+        "sd-24"
+      ],
+      "districtId": "blue-heron",
+      "shop": {
+        "name": "Dock Lamp",
+        "basePrice": 1020,
+        "baseFee": 190
+      }
+    },
+    {
+      "id": "sd-24",
+      "type": "suit",
+      "x": 8,
+      "y": 6,
+      "exits": [
+        "sd-25"
+      ],
+      "suit": "club"
+    },
+    {
+      "id": "sd-25",
+      "type": "shop",
+      "x": 7,
+      "y": 6,
+      "exits": [
+        "sd-26"
+      ],
+      "districtId": "blue-heron",
+      "shop": {
+        "name": "Ferry Chart",
+        "basePrice": 1080,
+        "baseFee": 200
+      }
+    },
+    {
+      "id": "sd-26",
+      "type": "rest",
+      "x": 6,
+      "y": 6,
+      "exits": [
+        "sd-27"
+      ]
+    },
+    {
+      "id": "sd-27",
+      "type": "venture",
+      "x": 5,
+      "y": 6,
+      "exits": [
+        "sd-28"
+      ]
+    },
+    {
+      "id": "sd-28",
+      "type": "shop",
+      "x": 4,
+      "y": 6,
+      "exits": [
+        "sd-29"
+      ],
+      "districtId": "plum-sail",
+      "shop": {
+        "name": "Plum Sail Inn",
+        "basePrice": 1200,
+        "baseFee": 210
+      }
+    },
+    {
+      "id": "sd-29",
+      "type": "shop",
+      "x": 3,
+      "y": 6,
+      "exits": [
+        "sd-30"
+      ],
+      "districtId": "plum-sail",
+      "shop": {
+        "name": "Violet Vane",
+        "basePrice": 1280,
+        "baseFee": 230
+      }
+    },
+    {
+      "id": "sd-30",
+      "type": "shop",
+      "x": 2,
+      "y": 6,
+      "exits": [
+        "sd-31",
+        "sd-33"
+      ],
+      "districtId": "plum-sail",
+      "shop": {
+        "name": "Night Tackle",
+        "basePrice": 1360,
+        "baseFee": 240
+      }
+    },
+    {
+      "id": "sd-31",
+      "type": "shop",
+      "x": 1,
+      "y": 6,
+      "exits": [
+        "sd-32"
+      ],
+      "districtId": "plum-sail",
+      "shop": {
+        "name": "Moon Mast",
+        "basePrice": 1440,
+        "baseFee": 260
+      }
+    },
+    {
+      "id": "sd-32",
+      "type": "warp",
+      "x": 1,
+      "y": 5,
+      "exits": [
+        "sd-33"
+      ],
+      "warpTo": "sd-08"
+    },
+    {
+      "id": "sd-33",
+      "type": "venture",
+      "x": 1,
+      "y": 4,
+      "exits": [
+        "sd-34"
+      ]
+    },
+    {
+      "id": "sd-34",
+      "type": "venture",
+      "x": 1,
+      "y": 3,
+      "exits": [
+        "sd-01"
+      ]
+    }
+  ]
+}

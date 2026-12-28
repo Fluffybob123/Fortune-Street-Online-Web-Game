@@ -1,0 +1,556 @@
+{
+  "schemaVersion": 1,
+  "id": "clockwork-heights",
+  "name": "Clockwork Heights",
+  "description": "Two gear-shaped terraces hang above the clouds. Climb the bridges, test the lifts and dumbwaiters, and turn a small workshop into a skyline landmark.",
+  "theme": "Sky Tram City",
+  "startingCash": 2000,
+  "targetNetWorth": 15000,
+  "districts": [
+    {
+      "id": "brassworks",
+      "name": "Brassworks",
+      "color": "#9a5b17",
+      "baseStockPrice": 180
+    },
+    {
+      "id": "cogwheel-close",
+      "name": "Cogwheel Close",
+      "color": "#1f5aa6",
+      "baseStockPrice": 230
+    },
+    {
+      "id": "lantern-lofts",
+      "name": "Lantern Lofts",
+      "color": "#b23a3a",
+      "baseStockPrice": 280
+    },
+    {
+      "id": "velvet-verge",
+      "name": "Velvet Verge",
+      "color": "#6d3fa0",
+      "baseStockPrice": 330
+    }
+  ],
+  "tiles": [
+    {
+      "id": "ch-t01",
+      "type": "shop",
+      "x": 5,
+      "y": 1,
+      "exits": [
+        "ch-t02"
+      ],
+      "districtId": "brassworks",
+      "shop": {
+        "name": "Brass Bellows",
+        "basePrice": 420,
+        "baseFee": 90
+      }
+    },
+    {
+      "id": "ch-t02",
+      "type": "bank",
+      "x": 6,
+      "y": 1,
+      "exits": [
+        "ch-t03"
+      ]
+    },
+    {
+      "id": "ch-t03",
+      "type": "shop",
+      "x": 7,
+      "y": 1,
+      "exits": [
+        "ch-t04"
+      ],
+      "districtId": "brassworks",
+      "shop": {
+        "name": "Copper Coil",
+        "basePrice": 480,
+        "baseFee": 100
+      }
+    },
+    {
+      "id": "ch-t04",
+      "type": "suit",
+      "x": 8,
+      "y": 1,
+      "exits": [
+        "ch-t05"
+      ],
+      "suit": "spade"
+    },
+    {
+      "id": "ch-t05",
+      "type": "shop",
+      "x": 9,
+      "y": 1,
+      "exits": [
+        "ch-t06"
+      ],
+      "districtId": "brassworks",
+      "shop": {
+        "name": "Gear & Gasket",
+        "basePrice": 540,
+        "baseFee": 110
+      }
+    },
+    {
+      "id": "ch-t06",
+      "type": "shop",
+      "x": 10,
+      "y": 1,
+      "exits": [
+        "ch-t07"
+      ],
+      "districtId": "brassworks",
+      "shop": {
+        "name": "Steam Whistle",
+        "basePrice": 600,
+        "baseFee": 120
+      }
+    },
+    {
+      "id": "ch-t07",
+      "type": "shop",
+      "x": 10,
+      "y": 2,
+      "exits": [
+        "ch-t08"
+      ],
+      "districtId": "brassworks",
+      "shop": {
+        "name": "Rivet & Rod",
+        "basePrice": 640,
+        "baseFee": 130
+      }
+    },
+    {
+      "id": "ch-t08",
+      "type": "rest",
+      "x": 10,
+      "y": 3,
+      "exits": [
+        "ch-t09"
+      ]
+    },
+    {
+      "id": "ch-t09",
+      "type": "shop",
+      "x": 10,
+      "y": 4,
+      "exits": [
+        "ch-t10"
+      ],
+      "districtId": "brassworks",
+      "shop": {
+        "name": "Valve Vault",
+        "basePrice": 700,
+        "baseFee": 140
+      }
+    },
+    {
+      "id": "ch-t10",
+      "type": "shop",
+      "x": 9,
+      "y": 4,
+      "exits": [
+        "ch-t11"
+      ],
+      "districtId": "cogwheel-close",
+      "shop": {
+        "name": "Cogwheel Toys",
+        "basePrice": 760,
+        "baseFee": 140
+      }
+    },
+    {
+      "id": "ch-t11",
+      "type": "shop",
+      "x": 8,
+      "y": 4,
+      "exits": [
+        "ch-t12",
+        "ch-c01"
+      ],
+      "districtId": "cogwheel-close",
+      "shop": {
+        "name": "Spoke & Spring",
+        "basePrice": 820,
+        "baseFee": 150
+      }
+    },
+    {
+      "id": "ch-t12",
+      "type": "shop",
+      "x": 7,
+      "y": 4,
+      "exits": [
+        "ch-t13",
+        "ch-a01"
+      ],
+      "districtId": "cogwheel-close",
+      "shop": {
+        "name": "Clockwork Kite",
+        "basePrice": 880,
+        "baseFee": 160
+      }
+    },
+    {
+      "id": "ch-t13",
+      "type": "suit",
+      "x": 6,
+      "y": 4,
+      "exits": [
+        "ch-t14"
+      ],
+      "suit": "heart"
+    },
+    {
+      "id": "ch-t14",
+      "type": "shop",
+      "x": 5,
+      "y": 4,
+      "exits": [
+        "ch-t15"
+      ],
+      "districtId": "cogwheel-close",
+      "shop": {
+        "name": "Tinker's Tin",
+        "basePrice": 940,
+        "baseFee": 170
+      }
+    },
+    {
+      "id": "ch-t15",
+      "type": "shop",
+      "x": 5,
+      "y": 3,
+      "exits": [
+        "ch-t16"
+      ],
+      "districtId": "cogwheel-close",
+      "shop": {
+        "name": "Pendulum Pen",
+        "basePrice": 1000,
+        "baseFee": 180
+      }
+    },
+    {
+      "id": "ch-t16",
+      "type": "shop",
+      "x": 5,
+      "y": 2,
+      "exits": [
+        "ch-t01"
+      ],
+      "districtId": "cogwheel-close",
+      "shop": {
+        "name": "Mainspring Mill",
+        "basePrice": 1060,
+        "baseFee": 190
+      }
+    },
+    {
+      "id": "ch-a01",
+      "type": "venture",
+      "x": 7,
+      "y": 5,
+      "exits": [
+        "ch-t12",
+        "ch-a02"
+      ]
+    },
+    {
+      "id": "ch-a02",
+      "type": "warp",
+      "x": 7,
+      "y": 6,
+      "exits": [
+        "ch-a01",
+        "ch-b04"
+      ],
+      "warpTo": "ch-t05"
+    },
+    {
+      "id": "ch-c01",
+      "type": "venture",
+      "x": 8,
+      "y": 5,
+      "exits": [
+        "ch-t11",
+        "ch-c02"
+      ]
+    },
+    {
+      "id": "ch-c02",
+      "type": "suit",
+      "x": 8,
+      "y": 6,
+      "exits": [
+        "ch-c01",
+        "ch-b05"
+      ],
+      "suit": "diamond"
+    },
+    {
+      "id": "ch-b01",
+      "type": "shop",
+      "x": 4,
+      "y": 7,
+      "exits": [
+        "ch-b02"
+      ],
+      "districtId": "lantern-lofts",
+      "shop": {
+        "name": "Loft Lantern",
+        "basePrice": 1120,
+        "baseFee": 200
+      }
+    },
+    {
+      "id": "ch-b02",
+      "type": "shop",
+      "x": 5,
+      "y": 7,
+      "exits": [
+        "ch-b03"
+      ],
+      "districtId": "lantern-lofts",
+      "shop": {
+        "name": "Rooftop Rug",
+        "basePrice": 1180,
+        "baseFee": 210
+      }
+    },
+    {
+      "id": "ch-b03",
+      "type": "shop",
+      "x": 6,
+      "y": 7,
+      "exits": [
+        "ch-b04"
+      ],
+      "districtId": "lantern-lofts",
+      "shop": {
+        "name": "Skyline Shelf",
+        "basePrice": 1240,
+        "baseFee": 220
+      }
+    },
+    {
+      "id": "ch-b04",
+      "type": "shop",
+      "x": 7,
+      "y": 7,
+      "exits": [
+        "ch-b05",
+        "ch-a02"
+      ],
+      "districtId": "lantern-lofts",
+      "shop": {
+        "name": "Chimney Charm",
+        "basePrice": 1300,
+        "baseFee": 230
+      }
+    },
+    {
+      "id": "ch-b05",
+      "type": "shop",
+      "x": 8,
+      "y": 7,
+      "exits": [
+        "ch-b06",
+        "ch-c02"
+      ],
+      "districtId": "lantern-lofts",
+      "shop": {
+        "name": "Gable Gift",
+        "basePrice": 1360,
+        "baseFee": 240
+      }
+    },
+    {
+      "id": "ch-b06",
+      "type": "shop",
+      "x": 9,
+      "y": 7,
+      "exits": [
+        "ch-b07"
+      ],
+      "districtId": "lantern-lofts",
+      "shop": {
+        "name": "Eaves & Ink",
+        "basePrice": 1420,
+        "baseFee": 250
+      }
+    },
+    {
+      "id": "ch-b07",
+      "type": "shop",
+      "x": 10,
+      "y": 7,
+      "exits": [
+        "ch-b08"
+      ],
+      "districtId": "velvet-verge",
+      "shop": {
+        "name": "Velvet Curtain",
+        "basePrice": 1480,
+        "baseFee": 260
+      }
+    },
+    {
+      "id": "ch-b08",
+      "type": "shop",
+      "x": 11,
+      "y": 7,
+      "exits": [
+        "ch-b09"
+      ],
+      "districtId": "velvet-verge",
+      "shop": {
+        "name": "Plush Perch",
+        "basePrice": 1520,
+        "baseFee": 270
+      }
+    },
+    {
+      "id": "ch-b09",
+      "type": "suit",
+      "x": 11,
+      "y": 8,
+      "exits": [
+        "ch-b10"
+      ],
+      "suit": "club"
+    },
+    {
+      "id": "ch-b10",
+      "type": "shop",
+      "x": 11,
+      "y": 9,
+      "exits": [
+        "ch-b11"
+      ],
+      "districtId": "velvet-verge",
+      "shop": {
+        "name": "Cushion Corner",
+        "basePrice": 1560,
+        "baseFee": 280
+      }
+    },
+    {
+      "id": "ch-b11",
+      "type": "shop",
+      "x": 11,
+      "y": 10,
+      "exits": [
+        "ch-b12"
+      ],
+      "districtId": "velvet-verge",
+      "shop": {
+        "name": "Loom & Lace",
+        "basePrice": 1600,
+        "baseFee": 290
+      }
+    },
+    {
+      "id": "ch-b12",
+      "type": "shop",
+      "x": 10,
+      "y": 10,
+      "exits": [
+        "ch-b13"
+      ],
+      "districtId": "velvet-verge",
+      "shop": {
+        "name": "Silk Spool",
+        "basePrice": 1640,
+        "baseFee": 300
+      }
+    },
+    {
+      "id": "ch-b13",
+      "type": "shop",
+      "x": 9,
+      "y": 10,
+      "exits": [
+        "ch-b14"
+      ],
+      "districtId": "velvet-verge",
+      "shop": {
+        "name": "Crown Cushion",
+        "basePrice": 1680,
+        "baseFee": 310
+      }
+    },
+    {
+      "id": "ch-b14",
+      "type": "broker",
+      "x": 8,
+      "y": 10,
+      "exits": [
+        "ch-b15"
+      ]
+    },
+    {
+      "id": "ch-b15",
+      "type": "rest",
+      "x": 7,
+      "y": 10,
+      "exits": [
+        "ch-b16"
+      ]
+    },
+    {
+      "id": "ch-b16",
+      "type": "venture",
+      "x": 6,
+      "y": 10,
+      "exits": [
+        "ch-b17"
+      ]
+    },
+    {
+      "id": "ch-b17",
+      "type": "warp",
+      "x": 5,
+      "y": 10,
+      "exits": [
+        "ch-b18"
+      ],
+      "warpTo": "ch-b08"
+    },
+    {
+      "id": "ch-b18",
+      "type": "venture",
+      "x": 4,
+      "y": 10,
+      "exits": [
+        "ch-b19"
+      ]
+    },
+    {
+      "id": "ch-b19",
+      "type": "warp",
+      "x": 4,
+      "y": 9,
+      "exits": [
+        "ch-b20"
+      ],
+      "warpTo": "ch-t16"
+    },
+    {
+      "id": "ch-b20",
+      "type": "venture",
+      "x": 4,
+      "y": 8,
+      "exits": [
+        "ch-b01"
+      ]
+    }
+  ]
+}
