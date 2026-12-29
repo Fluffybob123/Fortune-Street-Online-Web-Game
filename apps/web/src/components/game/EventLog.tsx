@@ -13,6 +13,7 @@ const KIND_META: Record<LogKind, { label: string; border: string; badge: string 
   fee: { label: "Fee", border: "border-brick/80", badge: "bg-blush text-brick" },
   salary: { label: "Promotion", border: "border-plum", badge: "bg-[#ece2f7] text-plum" },
   venture: { label: "Venture", border: "border-[#c4862a]", badge: "bg-[#fbe5cc] text-[#7c4a0c]" },
+  arcade: { label: "Arcade", border: "border-plum", badge: "bg-[#ece2f7] text-plum" },
   debt: { label: "Debt", border: "border-brick", badge: "bg-blush text-brick" },
   bankrupt: { label: "Bankrupt", border: "border-brick", badge: "bg-brick text-white" },
   win: { label: "Win", border: "border-fern", badge: "bg-fern text-white" },

@@ -234,7 +234,7 @@
       "x": 5,
       "y": 2,
       "exits": [
-        "ch-t01"
+        "ch-a03"
       ],
       "districtId": "cogwheel-close",
       "shop": {
@@ -530,6 +530,15 @@
       "y": 8,
       "exits": [
         "ch-b01"
+      ]
+    },
+    {
+      "id": "ch-a03",
+      "type": "arcade",
+      "x": 4,
+      "y": 2,
+      "exits": [
+        "ch-t01"
       ]
     }
   ]

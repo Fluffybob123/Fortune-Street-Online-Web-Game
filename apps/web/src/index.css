@@ -260,6 +260,10 @@
   background: linear-gradient(180deg, #efe4fb 0%, #dccaf3 100%);
 }
 
+.tile-face-type-arcade {
+  background: linear-gradient(180deg, #fbe8f6 0%, #edc8e6 100%);
+}
+
 .tile-band {
   position: relative;
   z-index: 1;

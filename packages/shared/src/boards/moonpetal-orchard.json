@@ -287,7 +287,7 @@
       "x": 1,
       "y": 4,
       "exits": [
-        "mo-l01"
+        "mo-a01"
       ],
       "suit": "diamond"
     },
@@ -564,6 +564,24 @@
       "id": "mo-r20",
       "type": "boom",
       "x": 9,
+      "y": 4,
+      "exits": [
+        "mo-a02"
+      ]
+    },
+    {
+      "id": "mo-a01",
+      "type": "arcade",
+      "x": 0,
+      "y": 4,
+      "exits": [
+        "mo-l01"
+      ]
+    },
+    {
+      "id": "mo-a02",
+      "type": "arcade",
+      "x": 10,
       "y": 4,
       "exits": [
         "mo-r01"

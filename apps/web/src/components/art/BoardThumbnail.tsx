@@ -49,6 +49,7 @@ export function BoardThumbnail({ board, className = "" }: { board: BoardMap; cla
         else if (tile.type === "boon") fill = "#ffe6a3";
         else if (tile.type === "boom") fill = "#f3c67a";
         else if (tile.type === "warp") fill = "#dccaf3";
+        else if (tile.type === "arcade") fill = "#e8c7e8";
         return (
           <g key={tile.id}>
             <rect

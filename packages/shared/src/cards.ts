@@ -3,8 +3,8 @@ import { VentureCardSchema, type VentureCard } from "./schemas";
 /**
  * Venture cards for the Standard rules deck. Every card is one of the 128 Fortune Street Wii
  * cards; titles and wording are original to Fortune Avenue. Text always states the exact
- * numbers used by the engine. Cards that need unimplemented systems (the 5 arcade cards
- * and 3 cameo cards) are left out, so this is a 120-card subset of the Wii deck.
+ * numbers used by the engine. The 3 cameo cards are left out, so this is a 125-card subset
+ * of the Wii deck.
  */
 export const VENTURE_CARDS: readonly VentureCard[] = [
   {
@@ -727,6 +727,37 @@ export const VENTURE_CARDS: readonly VentureCard[] = [
     title: "Forced Auction",
     text: "Choose one of your shops or plot buildings to auction. Bidding starts at 2 × its value. The highest bid pays you; if no one bids, the Bank buys it for the starting price and it resets to its base state.",
     effect: { type: "auction-shop" },
+  },
+  // Arcade cards 45, 68, 76, 125, and 127.
+  {
+    id: "dicey-rest-arcade",
+    title: "Dicey Adventure: Rest or Arcade",
+    text: "Roll the die. Roll 1, 3, or 5 to warp to a Rest square. Roll 2, 4, or 6 to warp to an Arcade and play a random arcade minigame.",
+    effect: { type: "arcade-dice-warp", oddTarget: "rest", evenTarget: "arcade" },
+  },
+  {
+    id: "arcade-memory-block",
+    title: "Memory Block Invitation",
+    text: "Play the Memory Block arcade minigame now. You do not move on the board.",
+    effect: { type: "play-arcade", games: ["memoryBlock"] },
+  },
+  {
+    id: "arcade-round-the-blocks",
+    title: "Round the Blocks Invitation",
+    text: "Play the Round the Blocks arcade minigame now. You do not move on the board.",
+    effect: { type: "play-arcade", games: ["roundTheBlocks"] },
+  },
+  {
+    id: "dicey-boon-arcade",
+    title: "Dicey Adventure: Boon or Arcade",
+    text: "Roll the die. Roll 1, 3, or 5 to warp to a Boon square. Roll 2, 4, or 6 to warp to an Arcade and play a random arcade minigame.",
+    effect: { type: "arcade-dice-warp", oddTarget: "boon", evenTarget: "arcade" },
+  },
+  {
+    id: "arcade-double-feature",
+    title: "Arcade Double Feature",
+    text: "Play Round the Blocks, then play Memory Block. You do not move on the board between games.",
+    effect: { type: "play-arcade", games: ["roundTheBlocks", "memoryBlock"] },
   },
 ] as const;
 

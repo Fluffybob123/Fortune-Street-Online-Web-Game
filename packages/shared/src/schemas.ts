@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SUIT_ORDER, TILE_TYPES } from "./constants";
+import { ARCADE_GAMES, SUIT_ORDER, TILE_TYPES } from "./constants";
 
 export const SuitSchema = z.enum(SUIT_ORDER);
 export const TileTypeSchema = z.enum(TILE_TYPES);
@@ -250,6 +250,20 @@ const TakeGoldAllEffectSchema = z
 const RollWarpEffectSchema = z.object({ type: z.literal("roll-warp") }).strict();
 const WarpOthersSwapEffectSchema = z.object({ type: z.literal("warp-others-swap") }).strict();
 const WarpAllScrambleEffectSchema = z.object({ type: z.literal("warp-all-scramble") }).strict();
+const ArcadeGameSchema = z.enum(ARCADE_GAMES);
+const ArcadeDiceWarpEffectSchema = z
+  .object({
+    type: z.literal("arcade-dice-warp"),
+    oddTarget: z.enum(["rest", "boon"]),
+    evenTarget: z.literal("arcade"),
+  })
+  .strict();
+const PlayArcadeEffectSchema = z
+  .object({
+    type: z.literal("play-arcade"),
+    games: z.array(ArcadeGameSchema).min(1).max(4),
+  })
+  .strict();
 
 export const VentureEffectSchema = z.discriminatedUnion("type", [
   GainPerShopEffectSchema,
@@ -301,6 +315,8 @@ export const VentureEffectSchema = z.discriminatedUnion("type", [
   RollWarpEffectSchema,
   WarpOthersSwapEffectSchema,
   WarpAllScrambleEffectSchema,
+  ArcadeDiceWarpEffectSchema,
+  PlayArcadeEffectSchema,
 ]);
 
 export const VentureCardSchema = z

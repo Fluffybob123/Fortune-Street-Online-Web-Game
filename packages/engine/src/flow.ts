@@ -1,11 +1,24 @@
 import {
+  ARCADE_GAMES,
+  ARCADE_GAME_LABELS,
+  DART_OF_GOLD_ITEMS,
+  DART_OF_GOLD_ITEM_META,
   GAME_RULES,
+  MEMORY_BLOCK_POOL,
+  MEMORY_BLOCK_PRIZE_META,
   PLOT_BUILDINGS,
+  ROUND_BLOCK_SYMBOLS,
+  ROUND_BLOCK_SYMBOL_META,
+  SLIME_LANES,
   SUIT_ORDER,
   VENTURE_CARD_IDS,
   getVentureCard,
+  type ArcadeGameId,
   type BoardTile,
+  type DartOfGoldItem,
+  type MemoryBlockPrize,
   type PlotBuildingId,
+  type RoundBlockSymbol,
   type Suit,
   type VentureCard,
 } from "@fortune-avenue/shared";
@@ -51,6 +64,7 @@ import {
   ventureSellShopPayout,
 } from "./selectors";
 import type {
+  ArcadePending,
   AuctionKind,
   AuctionPending,
   CardCreditor,
@@ -60,6 +74,7 @@ import type {
   LogKind,
   MoneyChange,
   PlayerState,
+  SlurpodromeRace,
   VentureChoiceKind,
   VenturePending,
 } from "./types";
@@ -1501,6 +1516,564 @@ function stockBuyPriceText(percent: number): string {
   return "the market price";
 }
 
+type ArcadeStartOptions = { arcadeTileId?: string | null; cardTitle?: string | null };
+
+function requireArcadePending(draft: GameState, game?: ArcadeGameId, stage?: ArcadePending["stage"]): ArcadePending {
+  const pending = draft.pending;
+  if (
+    draft.phase !== "arcade" ||
+    !pending ||
+    pending.type !== "arcade" ||
+    (game !== undefined && pending.game !== game) ||
+    (stage !== undefined && pending.stage !== stage)
+  ) {
+    throw new Error("That arcade action is not available.");
+  }
+  return pending;
+}
+
+function mostValuableDistrictId(draft: GameState): string {
+  const districts = draft.board.districts;
+  const first = districts[0];
+  if (!first) throw new Error("The board has no districts");
+  let best = first;
+  let bestPrice = calculateStockPrice(draft, best.id);
+  for (const district of districts.slice(1)) {
+    const price = calculateStockPrice(draft, district.id);
+    if (price > bestPrice) {
+      best = district;
+      bestPrice = price;
+    }
+  }
+  return best.id;
+}
+
+/** All winning three-in-a-row lines on a completed 3 × 3 Round the Blocks grid. */
+export function findRoundBlockWins(rows: readonly RoundBlockSymbol[][]): { symbol: RoundBlockSymbol; line: number }[] {
+  const cells = rows.flat();
+  if (cells.length !== 9) return [];
+  const lines: readonly [number, number, number][] = [
+    [0, 1, 2],
+    [3, 4, 5],
+    [6, 7, 8],
+    [0, 3, 6],
+    [1, 4, 7],
+    [2, 5, 8],
+    [0, 4, 8],
+    [2, 4, 6],
+  ];
+  const wins: { symbol: RoundBlockSymbol; line: number }[] = [];
+  lines.forEach(([a, b, c], line) => {
+    const first = cells[a];
+    if (first && cells[b] === first && cells[c] === first) wins.push({ symbol: first, line });
+  });
+  return wins;
+}
+
+/** Draws one row of three Round the Blocks symbols from the seeded generator. */
+export function drawRoundBlockRow(draft: GameState): RoundBlockSymbol[] {
+  const rng = draft.secret as RngHolder;
+  return Array.from({ length: GAME_RULES.arcade.roundTheBlocks.columns }, () => {
+    const symbol = ROUND_BLOCK_SYMBOLS[randomInt(rng, ROUND_BLOCK_SYMBOLS.length)];
+    if (!symbol) throw new Error("Round the Blocks has no symbols");
+    return symbol;
+  });
+}
+
+/** Starts an arcade visit (landing or venture card), playing queued games in order. */
+export function startArcade(draft: GameState, games: readonly ArcadeGameId[], options: ArcadeStartOptions = {}): void {
+  const [first, ...rest] = games;
+  draft.pending = null;
+  draft.secret.arcadeBlocks = null;
+  if (!first) {
+    finishTurn(draft);
+    return;
+  }
+  startArcadeGame(draft, first, rest, options);
+}
+
+function startArcadeGame(
+  draft: GameState,
+  game: ArcadeGameId,
+  queue: ArcadeGameId[],
+  options: ArcadeStartOptions,
+): void {
+  const turnSeat = draft.activeSeat;
+  const player = getPlayer(draft, turnSeat);
+  draft.phase = "arcade";
+  const base = {
+    type: "arcade" as const,
+    game,
+    turnSeat,
+    arcadeTileId: options.arcadeTileId ?? null,
+    cardTitle: options.cardTitle ?? null,
+    queue,
+  };
+  draft.secret.arcadeBlocks = null;
+  switch (game) {
+    case "roundTheBlocks": {
+      draft.pending = { ...base, stage: "spin", rows: [] };
+      logEntry(draft, "arcade", `${player.name} plays Round the Blocks.`, {
+        lines: [
+          "Stop three rows of three symbols. Any of the 8 lines of three matching symbols pays.",
+          "Lantern = 50 G × level · Lucky 7 = 500 G × level · Stock = 5 × level shares · Suit Yourself = 1 card · Warp = warp to any tile.",
+        ],
+      });
+      break;
+    }
+    case "memoryBlock": {
+      draft.secret.arcadeBlocks = shuffled(MEMORY_BLOCK_POOL, draft.secret as RngHolder);
+      draft.pending = { ...base, stage: "choose" };
+      logEntry(draft, "arcade", `${player.name} plays Memory Block.`, {
+        lines: [
+          `Choose 1 of ${GAME_RULES.arcade.memoryBlock.blockCount} ? Blocks.`,
+          "Prizes: Shop Boost +10% · Coin 50 G × level · Suit Yourself · 10 Blue Chip shares · Market Dip −5%.",
+        ],
+      });
+      break;
+    }
+    case "dartOfGold": {
+      draft.pending = { ...base, stage: "dart-item" };
+      logEntry(draft, "arcade", `${player.name} plays Dart of Gold.`, {
+        lines: [
+          "Throw two darts: the first picks an item, the second picks a player or everyone.",
+          "Items: Coin 10 G × level · Three Coins 30 G × level · Chest 100 G × level · 10 Stock shares · Shop Boost +5% · Market Dip −5%.",
+        ],
+      });
+      break;
+    }
+    case "slurpodrome": {
+      const { minChests, maxChests, slimeCount } = GAME_RULES.arcade.slurpodrome;
+      const rng = draft.secret as RngHolder;
+      const slimeChests = Array.from({ length: slimeCount }, () => minChests + randomInt(rng, maxChests - minChests + 1));
+      const choosers = [turnSeat];
+      for (let offset = 1; offset < draft.players.length; offset += 1) {
+        const seat = (turnSeat + offset) % draft.players.length;
+        if (!draft.players[seat]?.bankrupt) choosers.push(seat);
+      }
+      draft.pending = {
+        ...base,
+        stage: "pick-slime",
+        slimeChests,
+        slimeChoosers: choosers,
+        slimeChooserIndex: 0,
+        slimePicks: Array.from({ length: draft.players.length }, () => null),
+      };
+      logEntry(draft, "arcade", `${player.name} plays Slurpodrome.`, {
+        lines: [
+          `Each player backs 1 of ${slimeCount} slimes, starting with ${player.name}.`,
+          "Every coin chest pays its backer 20 G. The backer of the winning slime gets 100 G × their level.",
+        ],
+      });
+      break;
+    }
+  }
+}
+
+function applyMemoryBlockPrize(draft: GameState, pending: ArcadePending, seat: number, prize: MemoryBlockPrize): void {
+  const player = getPlayer(draft, seat);
+  const meta = MEMORY_BLOCK_PRIZE_META[prize];
+  const lines: string[] = [meta.rule];
+  const changes: MoneyChange[] = [];
+  switch (prize) {
+    case "growth": {
+      const { growPercent } = GAME_RULES.arcade.memoryBlock;
+      const shopChanges = changeShops(draft, ownedShopTiles(draft, seat), growPercent, "grow");
+      lines.push(
+        shopChanges.length > 0
+          ? `Total value change: +${netValueChange(shopChanges)} G. ${changeDetailLines(shopChanges).join(" ")}`
+          : "No owned shops are affected.",
+      );
+      break;
+    }
+    case "crash": {
+      const { shrinkPercent } = GAME_RULES.arcade.memoryBlock;
+      const shopChanges = changeShops(draft, ownedShopTiles(draft, seat), shrinkPercent, "shrink");
+      lines.push(
+        shopChanges.length > 0
+          ? `Total value change: ${netValueChange(shopChanges)} G. ${changeDetailLines(shopChanges).join(" ")}`
+          : "No owned shops are affected.",
+      );
+      break;
+    }
+    case "coin": {
+      const total = GAME_RULES.arcade.memoryBlock.coinGoldPerLevel * player.level;
+      const gained = gainCash(player, total);
+      if (gained > 0) changes.push({ seat, label: "Arcade · Memory Block", amount: gained });
+      lines.push(`${GAME_RULES.arcade.memoryBlock.coinGoldPerLevel} G × level ${player.level} = ${total} G.`);
+      break;
+    }
+    case "suit": {
+      const before = player.suitYourself ?? 0;
+      if (before < 9) {
+        player.suitYourself = before + 1;
+        lines.push(`Suit Yourself cards: ${player.suitYourself}.`);
+      } else {
+        lines.push("Already at the 9-card limit, so no card is added.");
+      }
+      break;
+    }
+    case "stocks": {
+      const { mostValuableShares } = GAME_RULES.arcade.memoryBlock;
+      const districtId = mostValuableDistrictId(draft);
+      const district = findDistrict(draft.board, districtId);
+      addShares(player, districtId, mostValuableShares);
+      lines.push(`${district?.name ?? districtId}: +${mostValuableShares} shares at ${calculateStockPrice(draft, districtId)} G each.`);
+      break;
+    }
+  }
+  logEntry(draft, "arcade", `${player.name} opens a Memory Block and finds ${meta.name}.`, { lines, changes });
+  pending.resultTitle = `Memory Block · ${meta.name}`;
+  pending.resultLines = lines;
+}
+
+function resolveRoundTheBlocks(draft: GameState, pending: ArcadePending): void {
+  const player = getPlayer(draft, pending.turnSeat);
+  const wins = findRoundBlockWins(pending.rows ?? []);
+  const counts = new Map<RoundBlockSymbol, number>();
+  for (const win of wins) counts.set(win.symbol, (counts.get(win.symbol) ?? 0) + 1);
+  const lines: string[] = [];
+  const changes: MoneyChange[] = [];
+  let hasWarp = false;
+  if (wins.length === 0) lines.push("No three matching symbols lined up. No prize is paid.");
+  const { lanternGoldPerLevel, sevenGoldPerLevel, stockSharesPerLevel, suitYourselfPerLine } = GAME_RULES.arcade.roundTheBlocks;
+  for (const symbol of ROUND_BLOCK_SYMBOLS) {
+    const count = counts.get(symbol) ?? 0;
+    if (count === 0) continue;
+    const meta = ROUND_BLOCK_SYMBOL_META[symbol];
+    if (symbol === "lantern" || symbol === "seven") {
+      const perLevel = symbol === "lantern" ? lanternGoldPerLevel : sevenGoldPerLevel;
+      const total = count * perLevel * player.level;
+      const gained = gainCash(player, total);
+      if (gained > 0) changes.push({ seat: player.seat, label: "Arcade · Round the Blocks", amount: gained });
+      lines.push(`${count} ${meta.name} line${count === 1 ? "" : "s"}: ${count} × ${perLevel} G × level ${player.level} = ${total} G.`);
+    } else if (symbol === "stock") {
+      const shares = count * stockSharesPerLevel * player.level;
+      const districtId = mostValuableDistrictId(draft);
+      const district = findDistrict(draft.board, districtId);
+      addShares(player, districtId, shares);
+      lines.push(
+        `${count} Stock line${count === 1 ? "" : "s"}: ${count} × ${stockSharesPerLevel} × level ${player.level} = ${shares} shares of ${district?.name ?? districtId} at ${calculateStockPrice(draft, districtId)} G each.`,
+      );
+    } else if (symbol === "suit") {
+      const before = player.suitYourself ?? 0;
+      const wanted = count * suitYourselfPerLine;
+      const added = Math.min(wanted, Math.max(0, 9 - before));
+      player.suitYourself = before + added;
+      lines.push(
+        added < wanted
+          ? `${count} Suit Yourself line${count === 1 ? "" : "s"}: ${added} card${added === 1 ? "" : "s"} received (limit 9; ${wanted - added} not received).`
+          : `${count} Suit Yourself line${count === 1 ? "" : "s"}: ${added} Suit Yourself card${added === 1 ? "" : "s"} received (now ${player.suitYourself}).`,
+      );
+    } else {
+      hasWarp = true;
+      lines.push(`${count} Warp line${count === 1 ? "" : "s"}: choose any tile to warp to.`);
+    }
+  }
+  pending.resultTitle =
+    wins.length === 0
+      ? "Round the Blocks · No winning line"
+      : `Round the Blocks · ${wins.length} winning line${wins.length === 1 ? "" : "s"}`;
+  pending.resultLines = lines;
+  logEntry(
+    draft,
+    "arcade",
+    `${player.name} finishes Round the Blocks${wins.length > 0 ? ` with ${wins.length} winning line${wins.length === 1 ? "" : "s"}` : ""}.`,
+    { lines, changes },
+  );
+  pending.stage = hasWarp ? "warp" : "result";
+}
+
+/** Stops the next row of Round the Blocks. The third stop resolves all winning lines. */
+export function stopArcadeRound(draft: GameState): void {
+  const pending = requireArcadePending(draft, "roundTheBlocks", "spin");
+  const player = getPlayer(draft, pending.turnSeat);
+  const row = drawRoundBlockRow(draft);
+  const rows = [...(pending.rows ?? []), row];
+  pending.rows = rows;
+  const names = row.map((symbol) => ROUND_BLOCK_SYMBOL_META[symbol].name).join(" · ");
+  logEntry(draft, "arcade", `${player.name} stops row ${rows.length} of Round the Blocks: ${names}.`);
+  if (rows.length >= GAME_RULES.arcade.roundTheBlocks.rows) resolveRoundTheBlocks(draft, pending);
+}
+
+export function chooseArcadeOption(draft: GameState, choice: number): void {
+  const pending = draft.pending;
+  if (!pending || pending.type !== "arcade" || draft.phase !== "arcade") {
+    throw new Error("That arcade choice is not available.");
+  }
+  if (pending.game === "memoryBlock" && pending.stage === "choose") {
+    const blocks = draft.secret.arcadeBlocks;
+    if (!blocks || !Number.isInteger(choice) || choice < 0 || choice >= blocks.length) {
+      throw new Error("That Memory Block is not available.");
+    }
+    const prize = blocks[choice] as MemoryBlockPrize;
+    pending.chosenBlock = choice;
+    draft.secret.arcadeBlocks = null;
+    applyMemoryBlockPrize(draft, pending, pending.turnSeat, prize);
+    pending.stage = "result";
+    return;
+  }
+  if (pending.game === "slurpodrome" && pending.stage === "pick-slime") {
+    const choosers = pending.slimeChoosers ?? [];
+    const chooserSeat = choosers[pending.slimeChooserIndex ?? 0];
+    if (chooserSeat === undefined || chooserSeat !== draft.activeSeat) {
+      throw new Error("It is not your turn to choose a slime.");
+    }
+    const picks = [...(pending.slimePicks ?? Array.from({ length: draft.players.length }, () => null))];
+    if (
+      !Number.isInteger(choice) ||
+      choice < 0 ||
+      choice >= GAME_RULES.arcade.slurpodrome.slimeCount ||
+      picks.includes(choice)
+    ) {
+      throw new Error("Choose an unclaimed slime lane.");
+    }
+    picks[chooserSeat] = choice;
+    pending.slimePicks = picks;
+    const lane = SLIME_LANES[choice];
+    const chests = pending.slimeChests?.[choice] ?? 0;
+    logEntry(draft, "arcade", `${getPlayer(draft, chooserSeat).name} backs ${lane?.name ?? `Slime ${choice + 1}`} (${chests} chest${chests === 1 ? "" : "s"}).`);
+    const nextIndex = (pending.slimeChooserIndex ?? 0) + 1;
+    if (nextIndex < choosers.length) {
+      pending.slimeChooserIndex = nextIndex;
+      draft.activeSeat = choosers[nextIndex] as number;
+      return;
+    }
+    resolveSlurpodromePicks(draft, pending);
+    return;
+  }
+  throw new Error("That arcade choice is not available.");
+}
+
+function simulateSlurpodromeRace(draft: GameState, slimeChests: readonly number[]): SlurpodromeRace {
+  const rng = draft.secret as RngHolder;
+  const { trackLength, rockbombDenominator } = GAME_RULES.arcade.slurpodrome;
+  const lanes = slimeChests.map((chests, slime) => {
+    const chestPositions = Array.from({ length: chests }, (_, index) =>
+      Math.max(1, Math.round(((index + 1) * trackLength) / (chests + 1))),
+    );
+    return {
+      slime,
+      chests,
+      coins: 0,
+      knockedOut: false,
+      progress: 0,
+      winner: false,
+      speed: 1,
+      opened: 0,
+      chestPositions,
+    };
+  });
+  let winnerSlime = -1;
+  for (let tick = 0; tick < 100 && winnerSlime < 0 && lanes.some((lane) => !lane.knockedOut); tick += 1) {
+    for (const lane of lanes) {
+      if (lane.knockedOut) continue;
+      lane.progress += lane.speed;
+      while (lane.opened < lane.chestPositions.length && lane.progress >= (lane.chestPositions[lane.opened] as number)) {
+        lane.opened += 1;
+        const chestRoll = randomInt(rng, 4);
+        if (chestRoll === 0) lane.coins += 1;
+        else if (chestRoll === 2) {
+          lane.knockedOut = true;
+          break;
+        } else if (chestRoll === 3) lane.speed += 1;
+      }
+      if (lane.knockedOut) continue;
+      if (lane.progress >= trackLength) {
+        lane.winner = true;
+        winnerSlime = lane.slime;
+        break;
+      }
+      if (randomInt(rng, rockbombDenominator) === 0) lane.knockedOut = true;
+    }
+  }
+  if (winnerSlime < 0) {
+    // All slimes were knocked out or the tick limit was reached: the furthest slime wins.
+    const winner = [...lanes].sort((a, b) => b.progress - a.progress || a.slime - b.slime)[0];
+    if (winner) {
+      winner.winner = true;
+      winnerSlime = winner.slime;
+    }
+  }
+  return {
+    winnerSlime,
+    slimes: lanes.map(({ slime, chests, coins, knockedOut, progress, winner }) => ({
+      slime,
+      chests,
+      coins,
+      knockedOut,
+      progress,
+      winner,
+    })),
+  };
+}
+
+function resolveSlurpodromePicks(draft: GameState, pending: ArcadePending): void {
+  const slimeChests = pending.slimeChests ?? [];
+  const race = simulateSlurpodromeRace(draft, slimeChests);
+  pending.race = race;
+  draft.activeSeat = pending.turnSeat;
+  const picks = pending.slimePicks ?? [];
+  const winnerLane = SLIME_LANES[race.winnerSlime];
+  const lines: string[] = [`${winnerLane?.name ?? `Slime ${race.winnerSlime + 1}`} wins the race.`];
+  const changes: MoneyChange[] = [];
+  for (const result of race.slimes) {
+    const lane = SLIME_LANES[result.slime];
+    const backerSeat = picks.findIndex((pick) => pick === result.slime);
+    const backer = backerSeat >= 0 ? draft.players[backerSeat] : undefined;
+    lines.push(
+      `${lane?.name ?? `Slime ${result.slime + 1}`}${backer ? ` (${backer.name})` : " (no backer)"}: ${result.chests} chest${result.chests === 1 ? "" : "s"}, ${result.coins} coin chest${result.coins === 1 ? "" : "s"}${result.knockedOut ? ", knocked out" : ""}${result.winner ? " — winner" : ""}.`,
+    );
+  }
+  const { chestGold, winnerGoldPerLevel } = GAME_RULES.arcade.slurpodrome;
+  for (const seat of solventSeats(draft)) {
+    const slime = picks[seat];
+    if (slime === null || slime === undefined) continue;
+    const coins = race.slimes[slime]?.coins ?? 0;
+    const amount = coins * chestGold;
+    const target = getPlayer(draft, seat);
+    if (amount > 0) {
+      const gained = gainCash(target, amount);
+      if (gained > 0) changes.push({ seat, label: "Arcade · Slurpodrome", amount: gained });
+      lines.push(`${target.name} receives ${coins} × ${chestGold} G = ${amount} G for coin chests.`);
+    } else {
+      lines.push(`${target.name} opened no coin chests and receives 0 G.`);
+    }
+  }
+  const winnerBacker = picks.findIndex((pick) => pick === race.winnerSlime);
+  if (winnerBacker >= 0) {
+    const target = getPlayer(draft, winnerBacker);
+    const bonus = winnerGoldPerLevel * target.level;
+    const gained = gainCash(target, bonus);
+    if (gained > 0) changes.push({ seat: winnerBacker, label: "Arcade · Slurpodrome winner", amount: gained });
+    lines.push(`${target.name} backed the winning ${winnerLane?.name ?? "slime"} and receives ${winnerGoldPerLevel} G × level ${target.level} = ${bonus} G.`);
+  } else {
+    lines.push(`No player backed ${winnerLane?.name ?? "the winning slime"}, so no winner bonus is paid.`);
+  }
+  pending.resultTitle = `Slurpodrome · ${winnerLane?.name ?? "Slime"} wins`;
+  pending.resultLines = lines;
+  pending.stage = "result";
+  logEntry(draft, "arcade", `${getPlayer(draft, pending.turnSeat).name} finishes Slurpodrome: ${winnerLane?.name ?? "a slime"} wins.`, {
+    lines,
+    changes,
+  });
+}
+
+function applyDartOfGoldPrize(
+  draft: GameState,
+  pending: ArcadePending,
+  item: DartOfGoldItem,
+  recipient: number | "all",
+): void {
+  const targets = recipient === "all" ? solventSeats(draft) : [recipient];
+  const meta = DART_OF_GOLD_ITEM_META[item];
+  const lines: string[] = [];
+  const changes: MoneyChange[] = [];
+  let randomStockDistrictId: string | null = null;
+  for (const targetSeat of targets) {
+    const target = getPlayer(draft, targetSeat);
+    if (item === "coin" || item === "coins3" || item === "chest") {
+      const perLevel =
+        item === "coin"
+          ? GAME_RULES.arcade.dartOfGold.singleCoinPerLevel
+          : item === "coins3"
+            ? GAME_RULES.arcade.dartOfGold.tripleCoinPerLevel
+            : GAME_RULES.arcade.dartOfGold.chestGoldPerLevel;
+      const amount = perLevel * target.level;
+      const gained = gainCash(target, amount);
+      if (gained > 0) changes.push({ seat: target.seat, label: "Arcade · Dart of Gold", amount: gained });
+      lines.push(`${target.name} receives ${perLevel} G × level ${target.level} = ${amount} G.`);
+    } else if (item === "stocks") {
+      randomStockDistrictId ??= randomDistrictId(draft);
+      const district = findDistrict(draft.board, randomStockDistrictId);
+      addShares(target, randomStockDistrictId, GAME_RULES.arcade.dartOfGold.stockShares);
+      lines.push(
+        `${target.name} receives ${GAME_RULES.arcade.dartOfGold.stockShares} shares of ${district?.name ?? randomStockDistrictId} at ${calculateStockPrice(draft, randomStockDistrictId)} G each.`,
+      );
+    } else {
+      const percent = item === "growth" ? GAME_RULES.arcade.dartOfGold.growPercent : GAME_RULES.arcade.dartOfGold.shrinkPercent;
+      const direction = item === "growth" ? "grow" : "shrink";
+      const shopChanges = changeShops(draft, ownedShopTiles(draft, target.seat), percent, direction);
+      lines.push(
+        shopChanges.length > 0
+          ? `${target.name}'s shops ${direction === "grow" ? "grow" : "lose"} ${percent}%. ${changeDetailLines(shopChanges).join(" ")}`
+          : `${target.name}'s shops ${direction === "grow" ? "grow" : "lose"} ${percent}%, but no owned shops are affected.`,
+      );
+    }
+  }
+  const recipientLabel = recipient === "all" ? "everyone" : getPlayer(draft, recipient).name;
+  pending.resultTitle = `Dart of Gold · ${meta.name} → ${recipientLabel}`;
+  pending.resultLines = lines;
+  logEntry(
+    draft,
+    "arcade",
+    `${getPlayer(draft, pending.turnSeat).name} finishes Dart of Gold: ${meta.name} goes to ${recipientLabel}.`,
+    { lines, changes },
+  );
+}
+
+/** Throws the next Dart of Gold dart. The first picks an item and the second picks recipients. */
+export function throwArcadeDart(draft: GameState): void {
+  const pending = draft.pending;
+  if (!pending || pending.type !== "arcade" || draft.phase !== "arcade" || pending.game !== "dartOfGold") {
+    throw new Error("That dart throw is not available.");
+  }
+  const player = getPlayer(draft, pending.turnSeat);
+  const rng = draft.secret as RngHolder;
+  if (pending.stage === "dart-item") {
+    const item = DART_OF_GOLD_ITEMS[randomInt(rng, DART_OF_GOLD_ITEMS.length)];
+    if (!item) throw new Error("Dart of Gold has no items");
+    pending.dartItem = item;
+    pending.stage = "dart-player";
+    logEntry(draft, "arcade", `${player.name} throws the first dart and hits ${DART_OF_GOLD_ITEM_META[item].name}.`, {
+      lines: [DART_OF_GOLD_ITEM_META[item].rule],
+    });
+    return;
+  }
+  if (pending.stage !== "dart-player" || !pending.dartItem) throw new Error("Throw the first dart before the second.");
+  const recipients: (number | "all")[] = [...solventSeats(draft), "all"];
+  const recipient = recipients[randomInt(rng, recipients.length)];
+  if (recipient === undefined) throw new Error("Dart of Gold has no recipients");
+  pending.dartRecipient = recipient;
+  applyDartOfGoldPrize(draft, pending, pending.dartItem, recipient);
+  pending.stage = "result";
+}
+
+/** Continues after an arcade result: plays the next queued game or ends the turn. */
+export function continueArcade(draft: GameState): void {
+  const pending = requireArcadePending(draft, undefined, "result");
+  draft.activeSeat = pending.turnSeat;
+  if (pending.queue.length > 0) {
+    const [next, ...rest] = pending.queue;
+    if (next) {
+      startArcadeGame(draft, next, rest, { arcadeTileId: pending.arcadeTileId, cardTitle: pending.cardTitle });
+      return;
+    }
+  }
+  draft.pending = null;
+  draft.secret.arcadeBlocks = null;
+  finishTurn(draft);
+}
+
+/** Warps to any tile after winning a Warp line in Round the Blocks. */
+export function warpFromArcade(draft: GameState, destination: string): void {
+  const pending = requireArcadePending(draft, "roundTheBlocks", "warp");
+  const turnSeat = pending.turnSeat;
+  const player = getPlayer(draft, turnSeat);
+  const target = requireTile(draft.board, destination);
+  draft.activeSeat = turnSeat;
+  draft.pending = null;
+  draft.secret.arcadeBlocks = null;
+  player.position = target.id;
+  if (draft.movement) draft.movement.path.push(target.id);
+  player.directionChoice = true;
+  logEntry(draft, "arcade", `${player.name} uses the Warp prize to travel to ${describeTile(draft, target.id)}.`, {
+    lines: [`${player.name} may choose direction on their next turn.`],
+  });
+  draft.phase = "moving";
+  resolveLanding(draft, target);
+}
+
 /** Applies a revealed venture card. The caller has validated the pending card and choice. */
 export function resolveVentureCard(draft: GameState, card: VentureCard, choice: string | undefined): void {
   const seat = draft.activeSeat;
@@ -1975,8 +2548,13 @@ export function resolveVentureCard(draft: GameState, card: VentureCard, choice: 
     }
     case "sell-shop": {
       if (!choice) {
-        if (effect.forced) throw new Error("A shop choice is required for this card.");
-        logEntry(draft, "venture", `“${card.title}”: ${player.name} keeps all shops and sells nothing.`);
+        logEntry(
+          draft,
+          "venture",
+          effect.forced
+            ? `“${card.title}”: ${player.name} owns no shop to sell.`
+            : `“${card.title}”: ${player.name} keeps all shops and sells nothing.`,
+        );
         finishTurn(draft);
         return;
       }
@@ -2789,6 +3367,50 @@ export function resolveVentureCard(draft: GameState, card: VentureCard, choice: 
       finishTurn(draft);
       return;
     }
+    case "arcade-dice-warp": {
+      const roll = rollDie(draft);
+      const wantsArcade = roll % 2 === 0;
+      const wantedType = wantsArcade ? effect.evenTarget : effect.oddTarget;
+      const target = draft.board.tiles.find((tile) => tile.type === wantedType);
+      if (!target) {
+        logEntry(
+          draft,
+          "venture",
+          `“${card.title}”: ${player.name} rolls a ${roll}, but the board has no ${wantedType === "arcade" ? "Arcade" : wantedType === "rest" ? "Rest" : "Boon"} tile to warp to.`,
+        );
+        finishTurn(draft);
+        return;
+      }
+      player.position = target.id;
+      if (draft.movement) draft.movement.path.push(target.id);
+      player.directionChoice = true;
+      logEntry(
+        draft,
+        "venture",
+        `“${card.title}”: ${player.name} rolls a ${roll} (${wantsArcade ? "even" : "odd"}) and warps to ${describeTile(draft, target.id)}.`,
+        {
+          lines: [
+            wantsArcade
+              ? `${player.name} plays the Arcade minigame. ${player.name} may choose direction on their next turn.`
+              : `${player.name} resolves the ${describeTile(draft, target.id)} landing; all later steps of this roll are cancelled.`,
+          ],
+        },
+      );
+      draft.phase = "moving";
+      resolveLanding(draft, target);
+      return;
+    }
+    case "play-arcade": {
+      const labels = effect.games.map((game) => ARCADE_GAME_LABELS[game]);
+      logEntry(draft, "venture", `“${card.title}”: ${player.name} plays ${labels.join(" then ")}.`, {
+        lines: [
+          labels.length > 1 ? "Play the games in order." : "Play the arcade minigame.",
+          "No board movement or landing effect occurs.",
+        ],
+      });
+      startArcade(draft, effect.games, { arcadeTileId: null, cardTitle: card.title });
+      return;
+    }
   }
 }
 
@@ -3203,6 +3825,15 @@ export function resolveLanding(draft: GameState, tile: BoardTile): void {
     }
     case "venture": {
       drawVentureCard(draft, seat);
+      return;
+    }
+    case "arcade": {
+      const game = ARCADE_GAMES[randomInt(draft.secret as RngHolder, ARCADE_GAMES.length)];
+      if (!game) throw new Error("Arcade has no minigames");
+      logEntry(draft, "arcade", `${player.name} lands on the Arcade. ${ARCADE_GAME_LABELS[game]} starts.`, {
+        lines: ["The Arcade picks 1 of the 4 minigames at random."],
+      });
+      startArcade(draft, [game], { arcadeTileId: tile.id, cardTitle: null });
       return;
     }
     case "broker": {

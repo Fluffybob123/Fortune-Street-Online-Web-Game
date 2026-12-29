@@ -153,9 +153,9 @@ function card(id: string): VentureCard {
 }
 
 describe("venture card deck and 8 × 8 grid", () => {
-  it("deals 64 distinct cards from the 120-card Wii pool into a seeded grid", () => {
-    expect(VENTURE_CARDS).toHaveLength(120);
-    expect(new Set(VENTURE_CARD_IDS).size).toBe(120);
+  it("deals 64 distinct cards from the 125-card Wii pool into a seeded grid", () => {
+    expect(VENTURE_CARDS).toHaveLength(125);
+    expect(new Set(VENTURE_CARD_IDS).size).toBe(125);
     const first = newGame({ seed: 12345 });
     const second = newGame({ seed: 12345 });
     expect(first.secret.cardGrid).toHaveLength(64);
@@ -878,7 +878,7 @@ describe("venture card API guards", () => {
 
   it("exposes no effect types outside the documented Standard card system", () => {
     const types = new Set(VENTURE_CARDS.map((entry) => entry.effect.type));
-    expect(types.size).toBe(49);
+    expect(types.size).toBe(51);
     expect(types.has(cardByType("roll-gain-or-lose-per-shop").effect.type)).toBe(true);
     expect(card("grand-buyout").effect).toEqual({ type: "buy-shop", target: "any", price: "x5" });
     expect(card("promotion-day").effect).toEqual({ type: "sudden-promotion" });

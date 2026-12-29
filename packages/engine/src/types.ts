@@ -1,10 +1,14 @@
 import type {
+  ArcadeGameId,
   BoardMap,
   BoardShop,
   BoardTile,
   CpuDifficulty,
+  DartOfGoldItem,
   GameConfig,
+  MemoryBlockPrize,
   PlotBuildingId,
+  RoundBlockSymbol,
   SeatController,
   Suit,
 } from "@fortune-avenue/shared";
@@ -26,6 +30,7 @@ export type GamePhase =
   | "balloonTravel"
   | "estateOffer"
   | "auction"
+  | "arcade"
   | "stockTrading"
   | "venturePick"
   | "ventureCard"
@@ -118,7 +123,8 @@ export type LogKind =
   | "venture"
   | "debt"
   | "bankrupt"
-  | "win";
+  | "win"
+  | "arcade";
 
 export type LogEntry = {
   id: number;
@@ -269,6 +275,53 @@ export type AuctionPending = {
   resumeDebt?: DebtPending | null;
 };
 
+export type ArcadeStage = "spin" | "choose" | "dart-item" | "dart-player" | "pick-slime" | "warp" | "result";
+
+export type SlurpodromeSlimeResult = {
+  slime: number;
+  chests: number;
+  coins: number;
+  knockedOut: boolean;
+  progress: number;
+  winner: boolean;
+};
+
+export type SlurpodromeRace = {
+  slimes: SlurpodromeSlimeResult[];
+  winnerSlime: number;
+};
+
+export type ArcadePending = {
+  type: "arcade";
+  game: ArcadeGameId;
+  stage: ArcadeStage;
+  /** Seat whose turn owns this arcade visit. */
+  turnSeat: number;
+  /** Arcade tile landed on, or null when a venture card starts the game. */
+  arcadeTileId: string | null;
+  cardTitle?: string | null;
+  /** Games still queued after the current one (card #127). */
+  queue: ArcadeGameId[];
+  /** Round the Blocks: completed rows, 0–3. */
+  rows?: RoundBlockSymbol[][];
+  /** Memory Block: index of the block the player chose. */
+  chosenBlock?: number | null;
+  /** Dart of Gold: item hit by the first dart. */
+  dartItem?: DartOfGoldItem | null;
+  /** Dart of Gold: recipient hit by the second dart, or "all". */
+  dartRecipient?: number | "all" | null;
+  /** Slurpodrome: visible chest count for each of the five lanes. */
+  slimeChests?: number[];
+  /** Slurpodrome: player order for choosing a slime, starting with the lander. */
+  slimeChoosers?: number[];
+  slimeChooserIndex?: number;
+  /** Slurpodrome: chosen slime index by seat, or null before choosing. */
+  slimePicks?: (number | null)[];
+  race?: SlurpodromeRace;
+  resultTitle?: string;
+  resultLines?: string[];
+};
+
 export type PendingState =
   | ShopOfferPending
   | OwnShopInvestPending
@@ -280,6 +333,7 @@ export type PendingState =
   | BalloonTravelPending
   | EstateOfferPending
   | AuctionPending
+  | ArcadePending
   | StockTradingPending
   | VenturePickPending
   | VenturePending
@@ -290,6 +344,8 @@ export type SecretState = {
   rngState: number;
   /** Card ids for the 64 face-down panels of the 8 × 8 venture card grid. */
   cardGrid: string[];
+  /** Hidden Memory Block prize cards for the current arcade visit. */
+  arcadeBlocks?: MemoryBlockPrize[] | null;
 };
 
 export type GameState = {
@@ -380,7 +436,12 @@ export type GameAction =
   | { type: "renovatePlot"; seat: number; tileId: string; building: PlotBuildingId }
   | { type: "auctionShop"; seat: number; tileId: string }
   | { type: "auctionBid"; seat: number }
-  | { type: "auctionPass"; seat: number };
+  | { type: "auctionPass"; seat: number }
+  | { type: "arcadeStop"; seat: number }
+  | { type: "arcadeChoose"; seat: number; choice: number }
+  | { type: "arcadeThrow"; seat: number }
+  | { type: "arcadeContinue"; seat: number }
+  | { type: "arcadeWarp"; seat: number; destination: string };
 
 export type { GameConfig, BoardMap, BoardTile, BoardShop, CpuDifficulty, PlotBuildingId, Suit };
 export type { GameConfig as CreateGameConfig };

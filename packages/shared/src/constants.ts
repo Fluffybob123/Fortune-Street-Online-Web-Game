@@ -113,6 +113,42 @@ export const GAME_RULES = {
     cardStartingMultiplier: 2,
     forcedSalePercent: 75,
   },
+  arcade: {
+    minPerBoard: 1,
+    maxPerBoard: 2,
+    roundTheBlocks: {
+      rows: 3,
+      columns: 3,
+      lanternGoldPerLevel: 50,
+      sevenGoldPerLevel: 500,
+      stockSharesPerLevel: 5,
+      suitYourselfPerLine: 1,
+    },
+    memoryBlock: {
+      blockCount: 6,
+      coinGoldPerLevel: 50,
+      mostValuableShares: 10,
+      growPercent: 10,
+      shrinkPercent: 5,
+    },
+    dartOfGold: {
+      singleCoinPerLevel: 10,
+      tripleCoinPerLevel: 30,
+      chestGoldPerLevel: 100,
+      stockShares: 10,
+      growPercent: 5,
+      shrinkPercent: 5,
+    },
+    slurpodrome: {
+      slimeCount: 5,
+      chestGold: 20,
+      winnerGoldPerLevel: 100,
+      minChests: 1,
+      maxChests: 3,
+      trackLength: 12,
+      rockbombDenominator: 12,
+    },
+  },
   promotion: { baseSalary: 250, perLevel: 150, shopValueDivisor: 10 },
   stocks: {
     maxSharesPerPurchase: 99,
@@ -139,7 +175,7 @@ export const SUIT_META: Record<Suit, { label: string; plural: string; glyph: str
   club: { label: "Club", plural: "Clubs", glyph: "♣", tone: "ink" },
 };
 
-export const TILE_TYPES = ["bank", "shop", "plot", "suit", "venture", "broker", "rest", "boon", "boom", "warp"] as const;
+export const TILE_TYPES = ["bank", "shop", "plot", "suit", "venture", "broker", "rest", "boon", "boom", "warp", "arcade"] as const;
 export type TileType = (typeof TILE_TYPES)[number];
 
 export const TILE_TYPE_LABELS: Record<TileType, string> = {
@@ -153,7 +189,62 @@ export const TILE_TYPE_LABELS: Record<TileType, string> = {
   boon: "Boon",
   boom: "Boom",
   warp: "Warp",
+  arcade: "Arcade",
 };
+
+export const ARCADE_GAMES = ["roundTheBlocks", "memoryBlock", "dartOfGold", "slurpodrome"] as const;
+export type ArcadeGameId = (typeof ARCADE_GAMES)[number];
+
+export const ARCADE_GAME_LABELS: Record<ArcadeGameId, string> = {
+  roundTheBlocks: "Round the Blocks",
+  memoryBlock: "Memory Block",
+  dartOfGold: "Dart of Gold",
+  slurpodrome: "Slurpodrome",
+};
+
+export const ROUND_BLOCK_SYMBOLS = ["lantern", "seven", "suit", "stock", "warp"] as const;
+export type RoundBlockSymbol = (typeof ROUND_BLOCK_SYMBOLS)[number];
+
+export const ROUND_BLOCK_SYMBOL_META: Record<RoundBlockSymbol, { name: string; short: string; rule: string }> = {
+  lantern: { name: "Lantern", short: "L", rule: "Three Lanterns pay 50 G × your level." },
+  seven: { name: "Lucky 7", short: "7", rule: "Three 7s pay 500 G × your level." },
+  suit: { name: "Suit Yourself", short: "S", rule: "Three Suit Yourself cards give 1 Suit Yourself card." },
+  stock: { name: "Stock", short: "$", rule: "Three Stock symbols give 5 × your level shares of the most valuable stock." },
+  warp: { name: "Warp", short: "W", rule: "Three Warp symbols let you warp to any tile." },
+};
+
+export const MEMORY_BLOCK_PRIZES = ["growth", "coin", "suit", "stocks", "crash"] as const;
+export type MemoryBlockPrize = (typeof MEMORY_BLOCK_PRIZES)[number];
+/** Six blocks: one each of the five documented prizes, plus a second Coin block. */
+export const MEMORY_BLOCK_POOL: readonly MemoryBlockPrize[] = ["growth", "coin", "suit", "stocks", "crash", "coin"];
+
+export const MEMORY_BLOCK_PRIZE_META: Record<MemoryBlockPrize, { name: string; rule: string }> = {
+  growth: { name: "Shop Boost", rule: "All of your shops grow by 10%." },
+  coin: { name: "Coin", rule: "Take 50 G × your level from the Bank." },
+  suit: { name: "Suit Yourself", rule: "Take 1 Suit Yourself card (maximum 9)." },
+  stocks: { name: "Blue Chips", rule: "Take 10 shares of the most valuable district." },
+  crash: { name: "Market Dip", rule: "All of your shops lose 5% of their value." },
+};
+
+export const DART_OF_GOLD_ITEMS = ["coin", "coins3", "chest", "stocks", "growth", "crash"] as const;
+export type DartOfGoldItem = (typeof DART_OF_GOLD_ITEMS)[number];
+
+export const DART_OF_GOLD_ITEM_META: Record<DartOfGoldItem, { name: string; rule: string }> = {
+  coin: { name: "Coin", rule: "10 G × the recipient's level." },
+  coins3: { name: "Three Coins", rule: "30 G × the recipient's level." },
+  chest: { name: "Treasure Chest", rule: "100 G × the recipient's level." },
+  stocks: { name: "Stock Cards", rule: "10 shares in a random district." },
+  growth: { name: "Shop Boost", rule: "The recipient's shops grow by 5%." },
+  crash: { name: "Market Dip", rule: "The recipient's shops lose 5% of their value." },
+};
+
+export const SLIME_LANES = [
+  { id: "marigold", name: "Marigold", color: "#d99a2b", glyph: "●" },
+  { id: "brick", name: "Brick", color: "#b23a3a", glyph: "▲" },
+  { id: "fern", name: "Fern", color: "#2f7d4b", glyph: "◆" },
+  { id: "harbor", name: "Harbor", color: "#1f5aa6", glyph: "■" },
+  { id: "plum", name: "Plum", color: "#6d3fa0", glyph: "★" },
+] as const;
 
 export const PLOT_BUILDING_IDS = [
   "checkpoint",

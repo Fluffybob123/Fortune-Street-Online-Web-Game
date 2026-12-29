@@ -313,9 +313,10 @@ export function GamePage() {
             />
             <p className="mt-1.5 px-1 text-[0.68rem] font-bold text-ink-soft">
               Tap the highlighted exit tile or use the exit buttons above when you must choose a path. Tile badges show
-              Buy/Build prices for unowned shops and plots, and Rent/Fee for owned ones. Before you roll, use Manage
-              properties to renovate a plot building or start an auction. Hover or focus a tile for details. On a narrow
-              screen, swipe the board sideways to see all tiles.
+              Buy/Build prices for unowned shops and plots, and Rent/Fee for owned ones. Landing on an Arcade tile starts one of
+              four random minigames; arcade cards can also start them. Before you roll, use Manage properties to renovate a
+              plot building or start an auction. Hover or focus a tile for details. On a narrow screen, swipe the board
+              sideways to see all tiles.
             </p>
           </div>
 

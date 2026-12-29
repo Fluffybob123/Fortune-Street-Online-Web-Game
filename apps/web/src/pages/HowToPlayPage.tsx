@@ -26,6 +26,7 @@ const TOC = [
   { id: "shops", label: "Shops, fees & buyouts" },
   { id: "plots", label: "Vacant plots & buildings" },
   { id: "auctions", label: "Auctions" },
+  { id: "arcades", label: "Arcades & minigames" },
   { id: "stocks", label: "Districts & stocks" },
   { id: "suits", label: "Suits & promotion" },
   { id: "cards", label: "Venture cards" },
@@ -85,6 +86,11 @@ const TILE_NOTES: { type: (typeof TILE_TYPES)[number]; color: string; text: stri
     type: "warp",
     color: "#dccaf3",
     text: "Move to the warp's destination and resolve that tile as a landing. A warp is never a final stop. Any warp lets you choose your direction on your next turn.",
+  },
+  {
+    type: "arcade",
+    color: "#edc8e6",
+    text: "Play one of four minigames chosen at random: Round the Blocks, Memory Block, Dart of Gold, or Slurpodrome. The Arcade has no owner, no fee, and no purchase price. Your turn ends after the minigame. See Arcades & minigames below.",
   },
 ];
 
@@ -240,7 +246,7 @@ export function HowToPlayPage() {
               </li>
               <li>
                 <strong>Starting seat:</strong> turn order follows seat numbers in a circle. At the start of the game, the
-                seeded generator shuffles the 120-card venture deck, deals 64 cards into the 8 × 8 grid, and picks the
+                seeded generator shuffles the 125-card venture deck, deals 64 cards into the 8 × 8 grid, and picks the
                 starting seat. All players begin on the Bank
                 tile.
               </li>
@@ -294,8 +300,9 @@ export function HowToPlayPage() {
               <li>
                 <strong>Finish the turn.</strong> Most actions end your turn at once: buying or declining a shop,
                 investing or skipping, paying a rival fee, deciding on a buyout, finishing a stock purchase, picking and
-                resolving a venture card, and resting. Then play passes to the next solvent seat. Resting status, temporary
-                fee changes, and commission cards clear when their owner&apos;s next turn begins.
+                resolving a venture card, finishing an arcade minigame, and resting. Then play passes to the next solvent
+                seat. Resting status, temporary fee changes, and commission cards clear when their owner&apos;s next turn
+                begins.
               </li>
             </ol>
             <p className="rounded-xl border border-harbor/25 bg-sky/50 px-3.5 py-2.5 text-xs font-bold leading-relaxed text-[#21456b]">
@@ -579,6 +586,134 @@ export function HowToPlayPage() {
             </p>
           </SectionCard>
 
+          <SectionCard id="arcades" eyebrow="Step right up" title="Arcades & minigames">
+            <p>
+              Each built-in board has 1–2 <strong>Arcade</strong> tiles. An Arcade is a neutral tile: it has no owner,
+              no fee, and no purchase price. Landing on it starts one of four minigames, picked at random by the seeded
+              generator. Resolving the minigame always ends your turn. Arcade venture cards can also start a minigame
+              without moving your token; direct-play arcade cards do not resolve the tile you stand on and do not move
+              you on the board.
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className="rounded-xl border-2 border-ink/15 bg-cream/70 p-3">
+                <p className="font-display text-base font-black leading-tight">Round the Blocks</p>
+                <p className="mt-1 text-xs font-semibold leading-relaxed text-ink-soft">
+                  You stop {R.arcade.roundTheBlocks.rows} rows of {R.arcade.roundTheBlocks.columns} symbols, one row at a
+                  time. All {8} lines count: 3 rows, 3 columns, and 2 diagonals. More than one winning line can pay on the
+                  same grid. The five symbols are equally likely.
+                </p>
+                <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs font-semibold leading-relaxed text-ink-soft">
+                  <li>
+                    <strong>3 Lanterns:</strong> {formatGold(R.arcade.roundTheBlocks.lanternGoldPerLevel)} × your level per
+                    line.
+                  </li>
+                  <li>
+                    <strong>3 Lucky 7s:</strong> {formatGold(R.arcade.roundTheBlocks.sevenGoldPerLevel)} × your level per
+                    line.
+                  </li>
+                  <li>
+                    <strong>3 Stock symbols:</strong> {R.arcade.roundTheBlocks.stockSharesPerLevel} × your level shares of
+                    the most valuable district per line.
+                  </li>
+                  <li>
+                    <strong>3 Suit Yourself:</strong> 1 Suit Yourself card per line, up to the 9-card limit.
+                  </li>
+                  <li>
+                    <strong>3 Warp symbols:</strong> warp to any tile you choose and resolve that landing. Any later
+                    lines still pay before you warp. You may choose direction on your next turn.
+                  </li>
+                </ul>
+              </div>
+              <div className="rounded-xl border-2 border-ink/15 bg-cream/70 p-3">
+                <p className="font-display text-base font-black leading-tight">Memory Block</p>
+                <p className="mt-1 text-xs font-semibold leading-relaxed text-ink-soft">
+                  Pick 1 of {R.arcade.memoryBlock.blockCount} face-down ? Blocks. The prizes are shuffled in secret, so
+                  the public game view never shows which block holds which prize. The documented prize list has five
+                  prizes; the six-block pool uses one extra Coin block to fill the sixth block. This adaptation follows
+                  in-game text for Coin and stocks where fan prose is inconsistent.
+                </p>
+                <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs font-semibold leading-relaxed text-ink-soft">
+                  <li>
+                    <strong>Shop Boost:</strong> every shop you own grows by {R.arcade.memoryBlock.growPercent}%.
+                  </li>
+                  <li>
+                    <strong>Coin:</strong> take {formatGold(R.arcade.memoryBlock.coinGoldPerLevel)} × your level from the
+                    Bank.
+                  </li>
+                  <li>
+                    <strong>Suit Yourself:</strong> take 1 Suit Yourself card (maximum 9).
+                  </li>
+                  <li>
+                    <strong>Blue Chips:</strong> take {R.arcade.memoryBlock.mostValuableShares} shares of the most valuable
+                    district.
+                  </li>
+                  <li>
+                    <strong>Market Dip:</strong> every shop you own loses {R.arcade.memoryBlock.shrinkPercent}% of its
+                    value.
+                  </li>
+                </ul>
+              </div>
+              <div className="rounded-xl border-2 border-ink/15 bg-cream/70 p-3">
+                <p className="font-display text-base font-black leading-tight">Dart of Gold</p>
+                <p className="mt-1 text-xs font-semibold leading-relaxed text-ink-soft">
+                  Throw two darts. The first picks one of six items at random. The second picks one solvent player or
+                  <strong> everyone</strong> at random. Each recipient uses their own level for gold prizes.
+                </p>
+                <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs font-semibold leading-relaxed text-ink-soft">
+                  <li>
+                    <strong>Coin:</strong> {formatGold(R.arcade.dartOfGold.singleCoinPerLevel)} × the recipient&apos;s
+                    level.
+                  </li>
+                  <li>
+                    <strong>Three Coins:</strong> {formatGold(R.arcade.dartOfGold.tripleCoinPerLevel)} × the
+                    recipient&apos;s level.
+                  </li>
+                  <li>
+                    <strong>Treasure Chest:</strong> {formatGold(R.arcade.dartOfGold.chestGoldPerLevel)} × the
+                    recipient&apos;s level.
+                  </li>
+                  <li>
+                    <strong>Stock Cards:</strong> {R.arcade.dartOfGold.stockShares} shares in one random district. If the
+                    dart hits everyone, all recipients receive shares in the same district.
+                  </li>
+                  <li>
+                    <strong>Shop Boost:</strong> the recipient&apos;s owned shops grow by {R.arcade.dartOfGold.growPercent}%.
+                  </li>
+                  <li>
+                    <strong>Market Dip:</strong> the recipient&apos;s owned shops lose {R.arcade.dartOfGold.shrinkPercent}%
+                    of their value.
+                  </li>
+                </ul>
+              </div>
+              <div className="rounded-xl border-2 border-ink/15 bg-cream/70 p-3">
+                <p className="font-display text-base font-black leading-tight">Slurpodrome</p>
+                <p className="mt-1 text-xs font-semibold leading-relaxed text-ink-soft">
+                  Five slimes race, and each lane shows {R.arcade.slurpodrome.minChests}–{R.arcade.slurpodrome.maxChests}{" "}
+                  coin chests before anyone picks. The player who landed picks a slime first, then every other solvent
+                  player picks in turn order. Every player backs one slime. The race uses the seeded generator; Standard
+                  rules apply.
+                </p>
+                <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs font-semibold leading-relaxed text-ink-soft">
+                  <li>
+                    Each coin chest a slime opens pays its backer {formatGold(R.arcade.slurpodrome.chestGold)}.
+                  </li>
+                  <li>
+                    The backer of the winning slime gets {formatGold(R.arcade.slurpodrome.winnerGoldPerLevel)} × their
+                    level. If no player backed the winner, no winner bonus is paid.
+                  </li>
+                  <li>Coins already collected stay with the backer even if their slime is knocked out.</li>
+                </ul>
+              </div>
+            </div>
+            <p className="text-xs font-bold text-ink-soft">
+              <strong>Arcade cards:</strong> #45 and #125 roll the die and warp by parity. Odd (1, 3, or 5) warps to the
+              first Rest or Boon tile and resolves that landing. Even (2, 4, or 6) warps to the first Arcade tile, grants
+              direction choice, and starts a random minigame. #68 plays Memory Block; #76 plays Round the Blocks; #127
+              plays Round the Blocks and then Memory Block without moving. If a Round the Blocks Warp prize happens during
+              a queued card game, the warp landing replaces the rest of the queue.
+            </p>
+          </SectionCard>
+
           <SectionCard id="stocks" eyebrow="The market board" title="Districts & stocks">
             <p>
               Every board has districts. Each district has property slots (shops and plots) and a stock price that tracks
@@ -676,10 +811,10 @@ export function HowToPlayPage() {
 
           <SectionCard id="cards" eyebrow="The venture deck" title="Venture cards">
             <p>
-              The venture deck has <strong>120 cards</strong> from the 128-card Fortune Street Wii set. It includes all
+              The venture deck has <strong>125 cards</strong> from the 128-card Fortune Street Wii set. It includes all
               23 Standard-only cards from the Wii set (district growth and dips, extra stock cards, share tax, closing
-              time, and more) and the auction card #74. The other 8 Wii cards are left out because they need systems this
-              game does not have yet: the 5 arcade cards (#45, #68, #76, #125, #127) and the 3 cameo cards (#28, #91,
+              time, and more), the auction card #74, and all 5 arcade cards (#45, #68, #76, #125, #127). The other 3 Wii
+              cards are left out because this game does not have cameo characters yet: the 3 cameo cards (#28, #91,
               #92). At the start of the game, the
               seeded generator shuffles the deck and deals{" "}
               <strong>{R.venture.cardsInGrid} distinct cards</strong> face down into an{" "}
@@ -730,6 +865,7 @@ export function HowToPlayPage() {
                     ["Shares and dividends", "Receive 20 random shares, 5 shares in every district, or 10 shares of the most valuable district. Take 10% or 20% of your share value in cash."],
                     ["Share price shifts and offers", "A random district rises 10–30% or falls 10–20%; Chosen Rise picks a district for +20%. Buy shares in one district at 90%, 100%, or 110% of market price. Sell stocks at 20% or 35% above market price. A stock sale does not move the price."],
                     ["Extra moves and warps", "Roll again, repeat your roll, move 1–2 more squares, or roll 7–8. Two extra-roll cards make the next owned-shop landing free or half price. Zoom to the Bank for free or for 100 G, a shop, a Suit/Venture tile, any non-card tile for 100 G, or any tile."],
+                    ["Arcade minigames", "#45 and #125 roll the die: odd warps to the first Rest/Boon tile and resolves it; even warps to the first Arcade tile and plays a random minigame (with direction choice next turn). #68 plays Memory Block, #76 plays Round the Blocks, and #127 plays Round the Blocks then Memory Block. Direct-play cards do not move you."],
                     ["Direction, fees, and commissions", "Choose which direction to move on your next turn (one player or every player). Raise or lower shop fees by 30% or 50% until each owner's next turn, set every shop fee to a flat 100 G, or close every shop until each owner's next turn; some cards also roll again and move. Earn a 50% or 75% commission from the Bank on fees other players pay until your next turn."],
                     ["Other players", "Odd/even roll closes your shops or all other shops. Force every other player's next roll to 1 or 7. Pull every other player to your tile, swap other players, scramble everyone to one player's tile, or send warps to random tiles; moved players may choose direction next turn. Roll-based transfers collect from or pay first place, last place, or every other player. Transfer cards pay up to each payer's ready cash; cards that make you pay several players enter debt if your cash is short."],
                   ].map(([effect, detail]) => (

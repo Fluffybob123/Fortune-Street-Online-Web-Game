@@ -8,6 +8,8 @@ import {
 import {
   afterBuildingFeePaid,
   buildPlotOnTile,
+  chooseArcadeOption,
+  continueArcade,
   enterDebt,
   estateBuyTargets,
   finishTurn,
@@ -30,6 +32,9 @@ import {
   settleFeePayment,
   startAuction,
   startMoveWithRoll,
+  stopArcadeRound,
+  throwArcadeDart,
+  warpFromArcade,
 } from "./flow";
 import {
   calculateFeeSettlement,
@@ -286,6 +291,36 @@ export function getLegalActions(state: GameState | PublicGameView, seat: number)
       actions.push({ type: "auctionPass", seat });
       return actions;
     }
+    case "arcade": {
+      if (!pending || pending.type !== "arcade") return [];
+      switch (pending.stage) {
+        case "spin":
+          return [{ type: "arcadeStop", seat }];
+        case "choose":
+          return Array.from({ length: GAME_RULES.arcade.memoryBlock.blockCount }, (_, choice) => ({
+            type: "arcadeChoose" as const,
+            seat,
+            choice,
+          }));
+        case "pick-slime": {
+          const picks = pending.slimePicks ?? [];
+          const actions: GameAction[] = [];
+          for (let choice = 0; choice < GAME_RULES.arcade.slurpodrome.slimeCount; choice += 1) {
+            if (!picks.includes(choice)) actions.push({ type: "arcadeChoose", seat, choice });
+          }
+          return actions;
+        }
+        case "dart-item":
+        case "dart-player":
+          return [{ type: "arcadeThrow", seat }];
+        case "warp":
+          return state.board.tiles.map((tile) => ({ type: "arcadeWarp" as const, seat, destination: tile.id }));
+        case "result":
+          return [{ type: "arcadeContinue", seat }];
+        default:
+          return [];
+      }
+    }
     default:
       return [];
   }
@@ -389,6 +424,33 @@ export function getDefaultAction(state: GameState | PublicGameView, seat: number
       return pending?.type === "estateOffer" ? { type: "skipEstate", seat, tileId: pending.tileId } : null;
     case "auction":
       return pending?.type === "auction" ? { type: "auctionPass", seat } : null;
+    case "arcade": {
+      if (!pending || pending.type !== "arcade") return null;
+      switch (pending.stage) {
+        case "spin":
+          return { type: "arcadeStop", seat };
+        case "choose":
+          return { type: "arcadeChoose", seat, choice: 0 };
+        case "pick-slime": {
+          const picks = pending.slimePicks ?? [];
+          for (let choice = 0; choice < GAME_RULES.arcade.slurpodrome.slimeCount; choice += 1) {
+            if (!picks.includes(choice)) return { type: "arcadeChoose", seat, choice };
+          }
+          return null;
+        }
+        case "dart-item":
+        case "dart-player":
+          return { type: "arcadeThrow", seat };
+        case "warp": {
+          const tile = state.board.tiles[0];
+          return tile ? { type: "arcadeWarp", seat, destination: tile.id } : null;
+        }
+        case "result":
+          return { type: "arcadeContinue", seat };
+        default:
+          return null;
+      }
+    }
     default:
       return null;
   }
@@ -755,6 +817,60 @@ function validateActionShape(state: GameState, action: GameAction): ActionResult
       if (state.phase !== "auction") return wrongPhase(state, action);
       const pending = pendingOfType(state, "auction");
       if (!pending || pending.currentBidderSeat !== action.seat) return fail("AUCTION_UNAVAILABLE", "It is not your turn to bid.");
+      return { ok: true };
+    }
+    case "arcadeStop": {
+      if (state.phase !== "arcade") return wrongPhase(state, action);
+      const pending = pendingOfType(state, "arcade");
+      if (!pending || pending.game !== "roundTheBlocks" || pending.stage !== "spin") {
+        return fail("INVALID_CHOICE", "No Round the Blocks row is waiting to be stopped.");
+      }
+      return { ok: true };
+    }
+    case "arcadeChoose": {
+      if (state.phase !== "arcade") return wrongPhase(state, action);
+      const pending = pendingOfType(state, "arcade");
+      if (!pending) return fail("INVALID_CHOICE", "No arcade choice is open.");
+      if (pending.game === "memoryBlock" && pending.stage === "choose") {
+        if (!isInteger(action.choice) || action.choice < 0 || action.choice >= GAME_RULES.arcade.memoryBlock.blockCount) {
+          return fail("INVALID_CHOICE", `Choose a Memory Block from 1 to ${GAME_RULES.arcade.memoryBlock.blockCount}.`);
+        }
+        return { ok: true };
+      }
+      if (pending.game === "slurpodrome" && pending.stage === "pick-slime") {
+        const chooser = pending.slimeChoosers?.[pending.slimeChooserIndex ?? 0];
+        if (chooser !== action.seat) return fail("INVALID_CHOICE", "It is not your turn to choose a slime.");
+        if (!isInteger(action.choice) || action.choice < 0 || action.choice >= GAME_RULES.arcade.slurpodrome.slimeCount) {
+          return fail("INVALID_CHOICE", `Choose a slime lane from 1 to ${GAME_RULES.arcade.slurpodrome.slimeCount}.`);
+        }
+        if ((pending.slimePicks ?? []).includes(action.choice)) return fail("INVALID_CHOICE", "That slime lane is already taken.");
+        return { ok: true };
+      }
+      return fail("INVALID_CHOICE", "No arcade choice is open.");
+    }
+    case "arcadeThrow": {
+      if (state.phase !== "arcade") return wrongPhase(state, action);
+      const pending = pendingOfType(state, "arcade");
+      if (!pending || pending.game !== "dartOfGold" || (pending.stage !== "dart-item" && pending.stage !== "dart-player")) {
+        return fail("INVALID_CHOICE", "No Dart of Gold throw is waiting.");
+      }
+      return { ok: true };
+    }
+    case "arcadeContinue": {
+      if (state.phase !== "arcade") return wrongPhase(state, action);
+      const pending = pendingOfType(state, "arcade");
+      if (!pending || pending.stage !== "result") return fail("INVALID_CHOICE", "No arcade result is waiting to be closed.");
+      return { ok: true };
+    }
+    case "arcadeWarp": {
+      if (state.phase !== "arcade") return wrongPhase(state, action);
+      const pending = pendingOfType(state, "arcade");
+      if (!pending || pending.game !== "roundTheBlocks" || pending.stage !== "warp") {
+        return fail("INVALID_CHOICE", "No Round the Blocks Warp prize is waiting.");
+      }
+      if (typeof action.destination !== "string" || !findTile(state.board, action.destination)) {
+        return fail("UNKNOWN_TILE", "Choose a tile to warp to.");
+      }
       return { ok: true };
     }
     default:
@@ -1319,6 +1435,26 @@ function applyValidatedAction(draft: GameState, action: GameAction): ActionResul
     }
     case "auctionPass": {
       passAuction(draft, seat);
+      return { ok: true };
+    }
+    case "arcadeStop": {
+      stopArcadeRound(draft);
+      return { ok: true };
+    }
+    case "arcadeChoose": {
+      chooseArcadeOption(draft, action.choice);
+      return { ok: true };
+    }
+    case "arcadeThrow": {
+      throwArcadeDart(draft);
+      return { ok: true };
+    }
+    case "arcadeContinue": {
+      continueArcade(draft);
+      return { ok: true };
+    }
+    case "arcadeWarp": {
+      warpFromArcade(draft, action.destination);
       return { ok: true };
     }
     default:

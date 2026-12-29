@@ -53,6 +53,8 @@ export function phaseWaitingLabel(phase: string): string {
       return "is browsing the Estate Agency…";
     case "auction":
       return "is bidding at auction…";
+    case "arcade":
+      return "is playing an arcade minigame…";
     default:
       return "is thinking…";
   }

@@ -41,7 +41,7 @@ import {
   type VenturePending,
   type VenturePickPending,
 } from "@fortune-avenue/engine";
-import { GAME_RULES, PLOT_BUILDINGS, getSeatDefinition, getVentureCard } from "@fortune-avenue/shared";
+import { ARCADE_GAME_LABELS, GAME_RULES, PLOT_BUILDINGS, getSeatDefinition, getVentureCard } from "@fortune-avenue/shared";
 import { Modal } from "../ui/Modal";
 import { Avatar } from "../art/Avatar";
 import { DistrictEmblem, TileTypeIcon, hexToRgba } from "../art/Glyphs";
@@ -56,6 +56,7 @@ import {
   PlotOfferDialog,
 } from "./PropertyDialogs";
 import { AuctionDialog, ManagePropertiesDialog } from "./AuctionDialogs";
+import { ArcadeDialog } from "./ArcadeDialogs";
 
 export { ManagePropertiesDialog };
 
@@ -1942,6 +1943,23 @@ function VentureDialog({
       );
       break;
     }
+    case "arcade-dice-warp":
+      infoLines.push(
+        <>
+          Roll the die (1–6). Odd (1, 3, or 5): warp to the first {effect.oddTarget === "rest" ? "Rest" : "Boon"} tile
+          and resolve that landing. Even (2, 4, or 6): warp to the first Arcade tile, play a random arcade minigame, and
+          choose your direction on your next turn. Later steps of this roll are cancelled.
+        </>,
+      );
+      break;
+    case "play-arcade":
+      infoLines.push(
+        <>
+          Play {effect.games.map((game) => ARCADE_GAME_LABELS[game]).join(" then ")} without moving on the board. Each
+          game finishes before the next one starts.
+        </>,
+      );
+      break;
     default:
       break;
   }
@@ -2736,6 +2754,14 @@ export function GameDialogs({ view, busy, onAction }: { view: PublicGameView; bu
       return (
         <AuctionDialog
           key={`auction-${pending.tileId}-${pending.kind}-${pending.currentBidderSeat}-${pending.currentBid}-${view.moveSeq}-${player.seat}`}
+          {...common}
+          pending={pending}
+        />
+      );
+    case "arcade":
+      return (
+        <ArcadeDialog
+          key={`arcade-${pending.game}-${pending.stage}-${pending.turnSeat}-${pending.slimeChooserIndex ?? 0}-${pending.rows?.length ?? 0}-${pending.chosenBlock ?? "x"}-${pending.dartItem ?? "x"}-${pending.dartRecipient ?? "x"}-${view.moveSeq}-${player.seat}`}
           {...common}
           pending={pending}
         />

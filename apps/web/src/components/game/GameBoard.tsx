@@ -94,6 +94,7 @@ function tileTitle(view: PublicGameView, tile: BoardTile, district: BoardDistric
     } · ${meta.summary}`;
   }
   if (tile.type === "warp" && tile.warpTo) return `Warp to ${describeTile(view, tile.warpTo)}`;
+  if (tile.type === "arcade") return "Arcade · random minigame: Round the Blocks, Memory Block, Dart of Gold, or Slurpodrome";
   return describeTile(view, tile.id);
 }
 

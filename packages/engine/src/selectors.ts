@@ -739,6 +739,8 @@ export function tileDisplayName(tile: BoardTile, state?: ShopState): string {
       return "Boom";
     case "warp":
       return "Warp";
+    case "arcade":
+      return "Arcade";
     default:
       return "Tile";
   }

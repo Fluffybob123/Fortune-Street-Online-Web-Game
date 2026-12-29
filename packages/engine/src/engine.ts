@@ -173,6 +173,7 @@ export function upgradeSavedGame(input: GameState): GameState {
     cardGrid?: unknown;
     drawPile?: unknown;
     discardPile?: unknown;
+    arcadeBlocks?: unknown;
   };
   const rng: RngHolder = {
     rngState: typeof rawSecret.rngState === "number" ? rawSecret.rngState : normalizeSeed(draft.setup?.firstSeat ?? 1),
@@ -189,6 +190,7 @@ export function upgradeSavedGame(input: GameState): GameState {
   if (typeof rawSecret.seed !== "number") rawSecret.seed = 0;
   delete rawSecret.drawPile;
   delete rawSecret.discardPile;
+  if (!Array.isArray(rawSecret.arcadeBlocks)) rawSecret.arcadeBlocks = null;
   draft.secret = rawSecret as GameState["secret"];
 
   if (!Array.isArray(draft.ventureMarks) || draft.ventureMarks.length !== gridSize) {

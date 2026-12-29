@@ -103,6 +103,8 @@ function chooseAction(
       return chooseEstateOffer(view, seat, difficulty, legal);
     case "auction":
       return chooseAuction(view, seat, difficulty, legal);
+    case "arcade":
+      return legal[0] ?? null;
     default:
       return legal[0] ?? null;
   }

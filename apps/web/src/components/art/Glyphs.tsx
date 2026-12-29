@@ -175,6 +175,17 @@ export function TileTypeIcon({ tile, className, accent = "#d99a2b" }: TileTypeIc
           <circle cx="7.2" cy="24.6" r="1.2" fill="#0f766e" strokeWidth="1.2" />
         </g>
       ) : null}
+
+      {tile.type === "arcade" ? (
+        <g {...common}>
+          <rect x="6.2" y="5.4" width="19.6" height="22.4" rx="3.4" fill="#8b3a84" />
+          <rect x="9" y="8.2" width="14" height="9.2" rx="1.6" fill="#fff2c4" />
+          <path d="M11 12.8 L13.4 10.6 L15.8 13 L18.2 10.8 L21 13.2" fill="none" stroke="#2b2523" strokeWidth="1.5" />
+          <circle cx="20.6" cy="21.4" r="2.1" fill="#f6d88f" />
+          <path d="M11.4 19.4 V23.4 M9.4 21.4 H13.4" fill="none" stroke="#fffaf0" strokeWidth="1.7" />
+          <rect x="9.5" y="26.6" width="13" height="2" rx="1" fill="#2b2523" />
+        </g>
+      ) : null}
     </svg>
   );
 }
