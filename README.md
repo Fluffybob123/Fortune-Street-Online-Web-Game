@@ -24,6 +24,16 @@ npm run preview
 
 `npm run preview` serves the built app at `http://localhost:4173`.
 
+## Deploy to Netlify
+
+The repository includes `netlify.toml`. Connect the Git repository to Netlify and use the default build settings from that file:
+
+- Build command: `npm run build`
+- Publish directory: `apps/web/dist`
+- Node.js: 22
+
+Netlify runs the root workspace build and publishes the web app. The rewrite rule sends every path to `/index.html`, so direct links and page refreshes on `/setup`, `/game`, `/results`, and `/how-to-play` work. No environment variables, server, or functions are needed.
+
 ## Scripts
 
 | Command | What it does |
