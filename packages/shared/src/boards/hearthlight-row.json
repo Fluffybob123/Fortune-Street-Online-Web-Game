@@ -376,7 +376,7 @@
     },
     {
       "id": "hr-27",
-      "type": "venture",
+      "type": "boom",
       "x": 5,
       "y": 8,
       "exits": [
@@ -385,33 +385,23 @@
     },
     {
       "id": "hr-28",
-      "type": "shop",
+      "type": "plot",
       "x": 4,
       "y": 8,
       "exits": [
         "hr-29"
       ],
-      "districtId": "greenroot",
-      "shop": {
-        "name": "Mossy Basket",
-        "basePrice": 500,
-        "baseFee": 100
-      }
+      "districtId": "greenroot"
     },
     {
       "id": "hr-29",
-      "type": "shop",
+      "type": "plot",
       "x": 3,
       "y": 8,
       "exits": [
         "hr-30"
       ],
-      "districtId": "greenroot",
-      "shop": {
-        "name": "Clover Cart",
-        "basePrice": 600,
-        "baseFee": 120
-      }
+      "districtId": "greenroot"
     },
     {
       "id": "hr-30",
@@ -485,11 +475,11 @@
     },
     {
       "id": "hr-35",
-      "type": "venture",
+      "type": "boon",
       "x": 2,
       "y": 3,
       "exits": [
-        "hr-36"
+        "hr-37"
       ]
     },
     {
@@ -506,6 +496,15 @@
         "basePrice": 360,
         "baseFee": 80
       }
+    },
+    {
+      "id": "hr-37",
+      "type": "arcade",
+      "x": 1,
+      "y": 3,
+      "exits": [
+        "hr-36"
+      ]
     }
   ]
 }

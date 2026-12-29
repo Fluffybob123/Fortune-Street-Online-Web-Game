@@ -49,6 +49,8 @@ describe("built-in boards", () => {
       expect(types.filter((type) => type === "venture").length).toBeGreaterThanOrEqual(2);
       expect(types.filter((type) => type === "broker").length).toBeGreaterThanOrEqual(1);
       expect(types.filter((type) => type === "rest").length).toBeGreaterThanOrEqual(1);
+      expect(types.filter((type) => type === "arcade").length).toBeGreaterThanOrEqual(GAME_RULES.arcade.minPerBoard);
+      expect(types.filter((type) => type === "arcade").length).toBeLessThanOrEqual(GAME_RULES.arcade.maxPerBoard);
       const hasBranch = board.tiles.some((tile) => tile.exits.length === 2);
       const hasWarp = board.tiles.some((tile) => tile.type === "warp");
       expect(hasBranch || hasWarp).toBe(true);
@@ -233,6 +235,20 @@ describe("validateBoard", () => {
     expect(validateBoard(secondBank).some((error) => error.includes("exactly one Bank"))).toBe(true);
   });
 
+  it("requires 1–2 Arcade tiles on a board", () => {
+    const baseWithArcade = cloneBoard(BUILT_IN_BOARDS[0] as BoardMap);
+    const arcadeIndex = baseWithArcade.tiles.findIndex((tile) => tile.type === "arcade");
+    expect(arcadeIndex).toBeGreaterThanOrEqual(0);
+    const withoutArcade = cloneBoard(baseWithArcade);
+    const arcade = withoutArcade.tiles[arcadeIndex]!;
+    withoutArcade.tiles[arcadeIndex] = { id: arcade.id, type: "venture", x: arcade.x, y: arcade.y, exits: arcade.exits };
+    expect(validateBoard(withoutArcade).some((error) => error.includes("at least 1 Arcade tile"))).toBe(true);
+    const extraArcade = cloneBoard(BUILT_IN_BOARDS[2] as BoardMap);
+    const victim = extraArcade.tiles.find((tile) => tile.type === "venture")!;
+    victim.type = "arcade";
+    expect(validateBoard(extraArcade).some((error) => error.includes("at most 2 Arcade tiles"))).toBe(true);
+  });
+
   it("rejects bad exits, warp targets, and broken reachability", () => {
     const selfExit = cloneBoard(base);
     selfExit.tiles[0]!.exits = [selfExit.tiles[0]!.id];
@@ -404,8 +420,8 @@ describe("shared catalogs, characters, cards, and constants", () => {
     expect(CHARACTER_CATALOG.hairStyles.some((entry) => entry.id === "tousled")).toBe(true);
   });
 
-  it("provides 103 valid Wii venture cards whose text matches their effects", () => {
-    expect(VENTURE_CARDS).toHaveLength(103);
+  it("provides 125 valid Wii venture cards whose text matches their effects", () => {
+    expect(VENTURE_CARDS).toHaveLength(125);
     expect(validateVentureCards()).toEqual([]);
     expect(new Set(VENTURE_CARDS.map((card) => card.id)).size).toBe(VENTURE_CARDS.length);
     expect(new Set(VENTURE_CARDS.map((card) => card.title)).size).toBe(VENTURE_CARDS.length);
@@ -439,7 +455,7 @@ describe("shared catalogs, characters, cards, and constants", () => {
     expect(standardOnly).toHaveLength(23);
     for (const id of standardOnly) expect(ids.has(id), id).toBe(true);
     const effectTypes = new Set(VENTURE_CARDS.map((card) => card.effect.type));
-    expect(effectTypes.size).toBe(38);
+    expect(effectTypes.size).toBe(51);
     for (const card of VENTURE_CARDS) {
       const effect = card.effect;
       switch (effect.type) {
@@ -564,6 +580,47 @@ describe("shared catalogs, characters, cards, and constants", () => {
           break;
         case "gain-commission":
           expect(card.text).toContain(`${effect.percent}% commission`);
+          break;
+        case "gain-roll-from-first":
+          expect(card.text).toContain(`${effect.perRoll} G`);
+          break;
+        case "gain-roll-from-all":
+          expect(card.text).toContain(`${effect.perRoll} G`);
+          break;
+        case "give-gold-all":
+          expect(card.text).toContain(`${effect.amount} G`);
+          break;
+        case "give-percent-to-last":
+        case "gain-percent-from-first":
+          expect(card.text).toContain(`${effect.percent}%`);
+          break;
+        case "roll-pay-last":
+          expect(card.text).toContain(`${effect.perRoll} G`);
+          break;
+        case "take-gold-all":
+          expect(card.text).toContain(`${effect.amount} G`);
+          if (effect.perLevel) expect(card.text).toContain("level");
+          break;
+        case "roll-warp":
+          expect(card.text).toContain("1, 3, or 5");
+          expect(card.text).toContain("2, 4, or 6");
+          break;
+        case "warp-others-swap":
+          expect(card.text).toContain("swap places");
+          break;
+        case "warp-all-scramble":
+          expect(card.text).toMatch(/warps to that player's tile/i);
+          break;
+        case "arcade-dice-warp":
+          expect(card.text).toContain("1, 3, or 5");
+          expect(card.text).toContain("2, 4, or 6");
+          expect(card.text).toContain(effect.oddTarget === "rest" ? "Rest" : "Boon");
+          expect(card.text).toContain("Arcade");
+          break;
+        case "play-arcade":
+          for (const game of effect.games) {
+            expect(card.text).toContain(game === "roundTheBlocks" ? "Round the Blocks" : "Memory Block");
+          }
           break;
       }
     }

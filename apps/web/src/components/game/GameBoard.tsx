@@ -2,16 +2,25 @@ import { useId, type CSSProperties, type ReactNode } from "react";
 import {
   calculateFeeAmount,
   countDistrictShops,
+  calculatePlotFee,
   calculateShopFee,
   describeTile,
   findTile,
   movementExits,
+  propertyDisplayName,
+  propertyShop,
+  propertyValue,
   shopLevel,
   tileDisplayName,
   type BoardTile,
   type PublicGameView,
 } from "@fortune-avenue/engine";
-import { getSeatDefinition, getStarterCharacter, type BoardDistrict } from "@fortune-avenue/shared";
+import {
+  PLOT_BUILDINGS,
+  getSeatDefinition,
+  getStarterCharacter,
+  type BoardDistrict,
+} from "@fortune-avenue/shared";
 import { DistrictEmblem, TileTypeIcon, hexToRgba } from "../art/Glyphs";
 import { SeatMark } from "../art/SeatMark";
 import { Avatar } from "../art/Avatar";
@@ -49,7 +58,43 @@ function tileTitle(view: PublicGameView, tile: BoardTile, district: BoardDistric
     const fee = calculateShopFee(view, tile.id);
     return `${tile.shop.name} · ${district?.name ?? "Shop"} · ${owner.label}${resting ? " (resting)" : ""} · Step ${level} · Fee ${formatNumber(fee)} G${resting ? " — no fee while resting" : ""}`;
   }
+  if (tile.type === "plot") {
+    const state = view.shopStates[tile.id];
+    const districtName = district?.name ?? "Plot";
+    if (!state?.building) {
+      return `Vacant Plot · ${districtName} · Land value 200 G · Build up to 2 buildings from 200 G (3-Star Shop 1,000 G)`;
+    }
+    const meta = PLOT_BUILDINGS[state.building];
+    const ownerText =
+      state.owner === null || state.owner === undefined
+        ? "Unowned"
+        : `${getSeatDefinition(state.owner).label}${
+            view.players[state.owner]?.resting ? " (resting)" : ""
+          }`;
+    const resting = state.owner !== null && state.owner !== undefined && (view.players[state.owner]?.resting ?? false);
+    const fee = calculatePlotFee(view, tile.id, view.activeSeat);
+    const value = propertyValue(tile, state);
+    const ownerLevel = state.owner != null ? (view.players[state.owner]?.level ?? 1) : 1;
+    const special =
+      state.building === "threeStarShop"
+        ? `Step ${shopLevel(propertyShop(tile, state) ?? { name: meta.name, basePrice: 1000, baseFee: 200 }, state.invested ?? 0)}`
+        : state.building === "circus"
+          ? `Expansion ${state.buildingLevel ?? 0}`
+          : state.building === "checkpoint"
+            ? `Toll ${state.toll ?? 10} G`
+            : state.building === "home"
+              ? `Owner level ${ownerLevel}`
+              : state.building === "balloonport"
+                ? "Salary fee"
+                : state.building === "taxOffice"
+                  ? "Net worth fee"
+                  : "Rival rests";
+    return `${meta.name} · ${districtName} · ${ownerText} · ${special} · Value ${formatNumber(value)} G · Fee ${formatNumber(fee)} G${
+      resting ? " — no fee while resting" : ""
+    } · ${meta.summary}`;
+  }
   if (tile.type === "warp" && tile.warpTo) return `Warp to ${describeTile(view, tile.warpTo)}`;
+  if (tile.type === "arcade") return "Arcade · random minigame: Round the Blocks, Memory Block, Dart of Gold, or Slurpodrome";
   return describeTile(view, tile.id);
 }
 
@@ -176,11 +221,25 @@ export function GameBoard({
               const owner = shopState?.owner ?? null;
               const ownerDef = owner !== null ? getSeatDefinition(owner) : null;
               const ownerResting = owner !== null && (view.players[owner]?.resting ?? false);
-              const rentFee = owner !== null && !ownerResting ? calculateShopFee(view, tile.id) : 0;
+              const rentFee =
+                owner !== null && !ownerResting
+                  ? tile.type === "plot"
+                    ? calculatePlotFee(view, tile.id, view.activeSeat)
+                    : calculateShopFee(view, tile.id)
+                  : 0;
               const buyPrice = tile.shop?.basePrice ?? 0;
-              const label = tile.shop?.name ?? tileDisplayName(tile);
+              const label = tile.type === "plot" ? propertyDisplayName(tile, shopState) : tile.shop?.name ?? tileDisplayName(tile);
               const longestWord = label.split(/\s+/).reduce((max, word) => Math.max(max, word.length), 0);
-              const longShopWord = tile.type === "shop" && longestWord >= 9;
+              const longShopWord = (tile.type === "shop" || tile.type === "plot") && longestWord >= 9;
+              const plotBuilding = tile.type === "plot" ? shopState?.building : undefined;
+              const plotStarLevel =
+                plotBuilding === "threeStarShop"
+                  ? shopLevel(
+                      propertyShop(tile, shopState) ?? { name: "3-Star Shop", basePrice: 1000, baseFee: 200 },
+                      shopState?.invested ?? 0,
+                    )
+                  : 1;
+              const plotValue = plotBuilding && shopState ? propertyValue(tile, shopState) : 0;
               const isClickable = exitChoices.includes(tile.id);
               const isExitChoice = isClickable;
               const isBranch = branchTileId === tile.id;
@@ -199,10 +258,10 @@ export function GameBoard({
               };
 
               const faceStyle: CSSProperties | undefined =
-                tile.type === "shop" && district
+                (tile.type === "shop" || tile.type === "plot") && district
                   ? {
-                      backgroundColor: hexToRgba(district.color, 0.16),
-                      backgroundImage: `linear-gradient(180deg, ${hexToRgba(district.color, 0.05)} 0%, ${hexToRgba(district.color, 0.22)} 100%)`,
+                      backgroundColor: hexToRgba(district.color, tile.type === "plot" ? 0.07 : 0.16),
+                      backgroundImage: `linear-gradient(180deg, ${hexToRgba(district.color, tile.type === "plot" ? 0.03 : 0.05)} 0%, ${hexToRgba(district.color, tile.type === "plot" ? 0.16 : 0.22)} 100%)`,
                     }
                   : undefined;
 
@@ -229,7 +288,7 @@ export function GameBoard({
                   style={style}
                 >
                   <div className={`tile-face tile-face-type-${tile.type}`} style={faceStyle}>
-                    {tile.type === "shop" && district ? (
+                    {(tile.type === "shop" || tile.type === "plot") && district ? (
                       <div className="tile-band" style={{ backgroundColor: district.color }}>
                         <DistrictEmblem
                           color={district.color}
@@ -242,7 +301,17 @@ export function GameBoard({
                           style={ownerDef ? { backgroundColor: ownerDef.color, color: ownerDef.ink } : undefined}
                         >
                           {owner !== null ? <SeatMark seat={owner} size="100%" title="" className="tile-level-mark" /> : null}
-                          L{level}
+                          {tile.type === "shop" ? `L${level}` : null}
+                          {tile.type === "plot" && owner === null ? "LOT" : null}
+                          {tile.type === "plot" && owner !== null && plotBuilding === "threeStarShop"
+                            ? `★${plotStarLevel}`
+                            : null}
+                          {tile.type === "plot" && owner !== null && plotBuilding === "circus"
+                            ? `C${shopState?.buildingLevel ?? 0}`
+                            : null}
+                          {tile.type === "plot" && owner !== null && plotBuilding === "checkpoint"
+                            ? `T${shopState?.toll ?? 10}`
+                            : null}
                         </span>
                       </div>
                     ) : null}
@@ -254,7 +323,7 @@ export function GameBoard({
                           className={
                             tile.type === "suit"
                               ? "tile-icon tile-icon-suit"
-                              : tile.type === "bank"
+                              : tile.type === "bank" || tile.type === "plot"
                                 ? "tile-icon"
                                 : "tile-icon tile-icon-big"
                           }
@@ -276,6 +345,19 @@ export function GameBoard({
                           <span className="tile-deal-kind">{owner === null ? "Buy" : "Rent"}</span>
                           <span className="tile-deal-amount tab-num">
                             {formatNumber(owner === null ? buyPrice : rentFee)} G
+                          </span>
+                        </span>
+                      ) : null}
+                      {tile.type === "plot" && district ? (
+                        <span
+                          className={`tile-deal ${owner === null ? "is-buy" : "is-rent"}${
+                            owner !== null && ownerResting ? " is-resting" : ""
+                          }`}
+                          title={plotBuilding ? `Property value ${formatNumber(plotValue)} G · fee ${formatNumber(rentFee)} G` : undefined}
+                        >
+                          <span className="tile-deal-kind">{owner === null ? "Build" : "Fee"}</span>
+                          <span className="tile-deal-amount tab-num">
+                            {formatNumber(owner === null ? 200 : rentFee)} G
                           </span>
                         </span>
                       ) : null}
@@ -338,14 +420,18 @@ export function GameBoard({
           <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1 text-[0.66rem] font-bold text-ink-soft">
             <span className="inline-flex items-center gap-1.5">
               <span className="inline-block rounded-sm border border-harbor/40 bg-[#dbe8f6] px-1 text-[0.58rem] font-black uppercase tracking-wide text-[#1b4d86]">Buy</span>
-              = unowned shop price
+              / Build = shop price or base plot building cost
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="inline-block rounded-sm border border-brick/40 bg-[#f7dfd7] px-1 text-[0.58rem] font-black uppercase tracking-wide text-[#8a3324]">Rent</span>
-              = fee when landing there
+              / Fee = charge when landing there
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block h-2.5 w-2.5 rounded-sm border-2 border-ink bg-marigold" /> L# = expansion step
+              <span className="inline-block h-2.5 w-2.5 rounded-sm border-2 border-ink bg-marigold" /> L# = shop step · ★ = 3-Star step
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="inline-block rounded-sm border border-ink/40 bg-[#efe2c8] px-1 text-[0.58rem] font-black uppercase tracking-wide">LOT</span>
+              = vacant plot
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="inline-block h-[3px] w-5 rounded-full border-t-2 border-dashed border-plum" /> Plum = warp link

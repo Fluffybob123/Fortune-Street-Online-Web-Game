@@ -99,18 +99,13 @@
     },
     {
       "id": "mo-l06",
-      "type": "shop",
+      "type": "plot",
       "x": 6,
       "y": 3,
       "exits": [
         "mo-l07"
       ],
-      "districtId": "applewick",
-      "shop": {
-        "name": "Blossom Box",
-        "basePrice": 380,
-        "baseFee": 80
-      }
+      "districtId": "applewick"
     },
     {
       "id": "mo-l07",
@@ -215,18 +210,13 @@
     },
     {
       "id": "mo-l14",
-      "type": "shop",
+      "type": "plot",
       "x": 3,
       "y": 8,
       "exits": [
         "mo-l15"
       ],
-      "districtId": "fernway",
-      "shop": {
-        "name": "Shade Shack",
-        "basePrice": 740,
-        "baseFee": 140
-      }
+      "districtId": "fernway"
     },
     {
       "id": "mo-l15",
@@ -297,7 +287,7 @@
       "x": 1,
       "y": 4,
       "exits": [
-        "mo-l01"
+        "mo-a01"
       ],
       "suit": "diamond"
     },
@@ -313,7 +303,7 @@
     },
     {
       "id": "mo-b02",
-      "type": "rest",
+      "type": "boon",
       "x": 8,
       "y": 5,
       "exits": [
@@ -393,18 +383,13 @@
     },
     {
       "id": "mo-r06",
-      "type": "shop",
+      "type": "plot",
       "x": 14,
       "y": 3,
       "exits": [
         "mo-r07"
       ],
-      "districtId": "dewpond",
-      "shop": {
-        "name": "Cattail Kit",
-        "basePrice": 1220,
-        "baseFee": 220
-      }
+      "districtId": "dewpond"
     },
     {
       "id": "mo-r07",
@@ -477,18 +462,13 @@
     },
     {
       "id": "mo-r12",
-      "type": "shop",
+      "type": "plot",
       "x": 13,
       "y": 8,
       "exits": [
         "mo-r13"
       ],
-      "districtId": "duskbloom",
-      "shop": {
-        "name": "Night Iris",
-        "basePrice": 1520,
-        "baseFee": 270
-      }
+      "districtId": "duskbloom"
     },
     {
       "id": "mo-r13",
@@ -582,8 +562,26 @@
     },
     {
       "id": "mo-r20",
-      "type": "venture",
+      "type": "boom",
       "x": 9,
+      "y": 4,
+      "exits": [
+        "mo-a02"
+      ]
+    },
+    {
+      "id": "mo-a01",
+      "type": "arcade",
+      "x": 0,
+      "y": 4,
+      "exits": [
+        "mo-l01"
+      ]
+    },
+    {
+      "id": "mo-a02",
+      "type": "arcade",
+      "x": 10,
       "y": 4,
       "exits": [
         "mo-r01"

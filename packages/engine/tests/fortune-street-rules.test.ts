@@ -164,10 +164,12 @@ describe("Fortune Street exact rules: Suit Yourself", () => {
       cardTitle: "Test debt",
     };
     const sold = act(draft, { type: "sellShop", seat: 0, tileId: "hr-01" });
-    expect(sold.players[0]!.bankrupt).toBe(true);
-    expect(sold.players[0]!.suits).toEqual([]);
-    expect(sold.players[0]!.suitYourself).toBe(0);
-    expect(sold.players[0]!.cash).toBe(0);
+    expect(sold.phase).toBe("auction");
+    const passed = act(sold, { type: "auctionPass", seat: 1 });
+    expect(passed.players[0]!.bankrupt).toBe(true);
+    expect(passed.players[0]!.suits).toEqual([]);
+    expect(passed.players[0]!.suitYourself).toBe(0);
+    expect(passed.players[0]!.cash).toBe(0);
   });
 });
 

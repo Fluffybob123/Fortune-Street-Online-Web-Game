@@ -81,6 +81,7 @@ export function validateBoard(value: unknown): string[] {
   let bankCount = 0;
   let ventureCount = 0;
   let brokerCount = 0;
+  let arcadeCount = 0;
   const suitCounts: Record<Suit, number> = { spade: 0, heart: 0, diamond: 0, club: 0 };
 
   for (const tile of map.tiles) {
@@ -103,6 +104,7 @@ export function validateBoard(value: unknown): string[] {
     if (tile.type === "bank") bankCount += 1;
     if (tile.type === "venture") ventureCount += 1;
     if (tile.type === "broker") brokerCount += 1;
+    if (tile.type === "arcade") arcadeCount += 1;
     if (tile.type === "suit" && tile.suit) suitCounts[tile.suit] += 1;
   }
   if (bankCount !== 1) errors.push(`tiles: exactly one Bank is required (found ${bankCount})`);
@@ -111,6 +113,12 @@ export function validateBoard(value: unknown): string[] {
   }
   if (brokerCount < rules.tiles.minBrokers) {
     errors.push(`tiles: at least ${rules.tiles.minBrokers} Broker tile is required`);
+  }
+  if (arcadeCount < rules.arcade.minPerBoard) {
+    errors.push(`tiles: at least ${rules.arcade.minPerBoard} Arcade tile is required`);
+  }
+  if (arcadeCount > rules.arcade.maxPerBoard) {
+    errors.push(`tiles: at most ${rules.arcade.maxPerBoard} Arcade tiles are allowed`);
   }
   for (const suit of SUIT_ORDER) {
     if (suitCounts[suit] < 1) errors.push(`tiles: at least one ${suit} suit tile is required`);
@@ -143,7 +151,7 @@ export function validateBoard(value: unknown): string[] {
     }
   }
 
-  // Shops and per-type fields.
+  // Shops, vacant plots, and per-type fields. Plots count as property slots in a district.
   const shopNames = new Set<string>();
   const shopCounts = new Map<string, number>();
   const shopPrice = rules.shop.basePrice;
@@ -194,6 +202,18 @@ export function validateBoard(value: unknown): string[] {
           errors.push(
             `${where}: shop baseFee must be ${shopFee.min}–${shopFee.max} in steps of ${shopFee.step}`,
           );
+        }
+      }
+    } else if (tile.type === "plot") {
+      if (!hasDistrict) errors.push(`${where}: plot tiles need districtId`);
+      if (hasShop) errors.push(`${where}: plot tiles must not set shop`);
+      if (hasSuit) errors.push(`${where}: plot tiles must not set suit`);
+      if (hasWarp) errors.push(`${where}: plot tiles must not set warpTo`);
+      if (tile.districtId !== undefined) {
+        if (!districtIds.has(tile.districtId)) {
+          errors.push(`${where}: districtId "${tile.districtId}" does not exist`);
+        } else {
+          shopCounts.set(tile.districtId, (shopCounts.get(tile.districtId) ?? 0) + 1);
         }
       }
     } else if (tile.type === "suit") {

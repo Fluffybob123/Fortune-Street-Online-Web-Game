@@ -1,10 +1,13 @@
 import {
   GAME_RULES,
+  PLOT_BUILDINGS,
+  isPlotBuildingId,
   type BoardMap,
   type BoardShop,
   type BoardTile,
+  type PlotBuildingId,
 } from "@fortune-avenue/shared";
-import type { GameState, PlayerState, PublicGameView, TravelDirection } from "./types";
+import type { GameState, PlayerState, PublicGameView, ShopState, TravelDirection } from "./types";
 
 export type GameData = GameState | PublicGameView;
 export type BoardLookup = Pick<GameData, "board" | "shopStates" | "districts" | "players">;
@@ -58,6 +61,70 @@ export function shopValue(shop: BoardShop, invested: number, extraValue = 0): nu
   return Math.max(1, shop.basePrice + invested + extraValue);
 }
 
+export function isPropertyTile(tile: BoardTile): boolean {
+  return tile.type === "shop" || tile.type === "plot";
+}
+
+/** A plot acts as a full shop only when it holds an owned 3-Star Shop. */
+export function propertyShop(tile: BoardTile, state: ShopState | undefined): BoardShop | null {
+  if (tile.type === "shop") return tile.shop ?? null;
+  if (tile.type !== "plot" || state?.building !== "threeStarShop") return null;
+  return {
+    name: PLOT_BUILDINGS.threeStarShop.name,
+    basePrice: GAME_RULES.vacantPlot.threeStarShop.basePrice,
+    baseFee: GAME_RULES.vacantPlot.threeStarShop.baseFee,
+  };
+}
+
+/** Value of the building on a plot, including circus upgrades and 3-Star capital. */
+export function plotBuildingValue(state: ShopState | undefined): number {
+  if (!state?.building || !isPlotBuildingId(state.building)) return GAME_RULES.vacantPlot.landValue;
+  const { buildCosts, circus } = GAME_RULES.vacantPlot;
+  const upgrades = state.building === "circus" ? (state.buildingLevel ?? 0) : 0;
+  const capital = state.building === "threeStarShop" ? (state.invested ?? 0) : 0;
+  return buildCosts[state.building] + upgrades * circus.upgradeCost + capital + (state.extraValue ?? 0);
+}
+
+/** Current value of any property tile: shop value, built plot value, or vacant land value. */
+export function propertyValue(tile: BoardTile, state: ShopState | undefined): number {
+  if (tile.type === "shop" && tile.shop) {
+    return shopValue(tile.shop, state?.invested ?? 0, state?.extraValue ?? 0);
+  }
+  return plotBuildingValue(state);
+}
+
+export function propertyDisplayName(tile: BoardTile, state: ShopState | undefined): string {
+  if (tile.type === "shop" && tile.shop) return tile.shop.name;
+  if (tile.type === "plot" && state?.building && isPlotBuildingId(state.building)) {
+    return PLOT_BUILDINGS[state.building].name;
+  }
+  if (tile.type === "plot") return "Vacant Plot";
+  return tileDisplayName(tile);
+}
+
+/** Number of owned buildings of one type on the board, optionally excluding one tile. */
+export function countPlotBuildings(
+  data: Pick<GameData, "board" | "shopStates">,
+  building: PlotBuildingId,
+  excludeTileId?: string,
+): number {
+  let count = 0;
+  for (const tile of data.board.tiles) {
+    if (tile.type !== "plot" || tile.id === excludeTileId) continue;
+    const state = data.shopStates[tile.id];
+    if (state?.owner != null && state.building === building) count += 1;
+  }
+  return count;
+}
+
+export function canBuildPlotBuilding(
+  data: Pick<GameData, "board" | "shopStates">,
+  building: PlotBuildingId,
+  excludeTileId?: string,
+): boolean {
+  return countPlotBuildings(data, building, excludeTileId) < GAME_RULES.vacantPlot.buildingLimits[building];
+}
+
 /** Visual expansion step. It is not part of any fee or capital formula. */
 export function shopLevel(shop: BoardShop, invested: number): number {
   return 1 + Math.floor(invested / shop.basePrice);
@@ -91,9 +158,10 @@ export function capitalMultiplierFor(totalShops: number, ownedShops: number): nu
   );
 }
 
+/** Property slots in a district: normal shops plus vacant plots (built or not). */
 export function countDistrictShops(data: Pick<GameData, "board">, districtId: string): number {
   return data.board.tiles.filter(
-    (tile) => tile.type === "shop" && tile.shop && tile.districtId === districtId,
+    (tile) => isPropertyTile(tile) && tile.districtId === districtId,
   ).length;
 }
 
@@ -105,7 +173,7 @@ export function districtOwnership(
   let totalShops = 0;
   let ownedShops = 0;
   for (const tile of data.board.tiles) {
-    if (tile.type !== "shop" || !tile.shop || tile.districtId !== districtId) continue;
+    if (!isPropertyTile(tile) || tile.districtId !== districtId) continue;
     totalShops += 1;
     if (data.shopStates[tile.id]?.owner === seat) ownedShops += 1;
   }
@@ -120,9 +188,10 @@ export function maxShopInvestment(
 ): number {
   const tile = findTile(data.board, tileId);
   const state = data.shopStates[tileId];
-  if (!tile?.shop || !tile.districtId || !state || state.owner !== ownerSeat) return 0;
+  const shop = tile ? propertyShop(tile, state) : null;
+  if (!tile || !shop || !tile.districtId || !state || state.owner !== ownerSeat) return 0;
   const { totalShops, ownedShops } = districtOwnership(data, tile.districtId, ownerSeat);
-  return Math.floor(tile.shop.basePrice * capitalMultiplierFor(totalShops, ownedShops));
+  return Math.floor(shop.basePrice * capitalMultiplierFor(totalShops, ownedShops));
 }
 
 /** Remaining capital room in an owned shop. Card value changes count toward the ceiling. */
@@ -131,8 +200,9 @@ export function shopInvestmentRoom(
   tileId: string,
   ownerSeat: number,
 ): number {
+  const tile = findTile(data.board, tileId);
   const state = data.shopStates[tileId];
-  if (!state || state.owner !== ownerSeat) return 0;
+  if (!tile || !propertyShop(tile, state) || !state || state.owner !== ownerSeat) return 0;
   return Math.max(0, maxShopInvestment(data, tileId, ownerSeat) - state.invested - (state.extraValue ?? 0));
 }
 
@@ -232,9 +302,10 @@ export function calculateShopFee(
 ): number {
   const tile = findTile(data.board, tileId);
   const state = data.shopStates[tileId];
-  if (!tile?.shop || !tile?.districtId || !state || state.owner === null) return 0;
+  const shop = tile ? propertyShop(tile, state) : null;
+  if (!tile || !shop || !tile.districtId || !state || state.owner === null) return 0;
   const { totalShops, ownedShops } = districtOwnership(data, tile.districtId, state.owner);
-  const baseFee = calculateFeeAmount(tile.shop, state.invested, totalShops, ownedShops);
+  const baseFee = calculateFeeAmount(shop, state.invested, totalShops, ownedShops);
   const owner = data.players[state.owner];
   if (!owner) return baseFee;
   const flat = owner.shopFeeFlat ?? 0;
@@ -250,9 +321,8 @@ export function districtShopValueTotal(
 ): number {
   let total = 0;
   for (const tile of data.board.tiles) {
-    if (tile.type !== "shop" || !tile.shop || tile.districtId !== districtId) continue;
-    const state = data.shopStates[tile.id];
-    total += shopValue(tile.shop, state?.invested ?? 0, state?.extraValue ?? 0);
+    if (!isPropertyTile(tile) || tile.districtId !== districtId) continue;
+    total += propertyValue(tile, data.shopStates[tile.id]);
   }
   return total;
 }
@@ -363,20 +433,67 @@ export function sharesMarketValueAll(data: BoardLookup, seat: number): number {
   return total;
 }
 
-export function ownedShopTiles(data: BoardLookup, seat: number): BoardTile[] {
+export function ownedPropertyTiles(data: BoardLookup, seat: number): BoardTile[] {
   return data.board.tiles.filter(
-    (tile) => tile.type === "shop" && data.shopStates[tile.id]?.owner === seat,
+    (tile) => isPropertyTile(tile) && data.shopStates[tile.id]?.owner === seat,
   );
 }
 
+/** Owned shop-like properties: normal shops and 3-Star Shops on plots. */
+export function ownedShopTiles(data: BoardLookup, seat: number): BoardTile[] {
+  return data.board.tiles.filter((tile) => {
+    const state = data.shopStates[tile.id];
+    return state?.owner === seat && (tile.type === "shop" || (tile.type === "plot" && state.building === "threeStarShop"));
+  });
+}
+
+/** Net-worth value of every owned property tile (shops and plot buildings). */
 export function totalShopValue(data: BoardLookup, seat: number): number {
   let total = 0;
   for (const tile of data.board.tiles) {
-    if (tile.type !== "shop" || !tile.shop) continue;
+    if (!isPropertyTile(tile)) continue;
     const state = data.shopStates[tile.id];
-    if (state?.owner === seat) total += shopValue(tile.shop, state.invested, state.extraValue ?? 0);
+    if (state?.owner === seat) total += propertyValue(tile, state);
   }
   return total;
+}
+
+/**
+ * Fee charged by a built plot on a visitor. The owner must exist. Checkpoint, Circus,
+ * Home, Balloonport, and Tax Office charge their own rules; a 3-Star Shop uses the normal
+ * shop fee formula. Estate Agency charges no fee.
+ */
+export function calculatePlotFee(
+  data: Pick<GameData, "board" | "shopStates" | "players" | "districts">,
+  tileId: string,
+  visitorSeat: number,
+): number {
+  const tile = findTile(data.board, tileId);
+  const state = data.shopStates[tileId];
+  if (!tile || tile.type !== "plot" || !state || state.owner === null || !state.building) return 0;
+  const owner = data.players[state.owner];
+  if (!owner) return 0;
+  switch (state.building) {
+    case "checkpoint":
+      return state.toll ?? GAME_RULES.vacantPlot.checkpoint.startToll;
+    case "circus": {
+      const fees = GAME_RULES.vacantPlot.circus.fees;
+      const level = Math.min(fees.length - 1, Math.max(0, state.buildingLevel ?? 0));
+      return fees[level] ?? fees[0] ?? 0;
+    }
+    case "home":
+      return GAME_RULES.vacantPlot.home.perOwnerLevel * owner.level;
+    case "balloonport": {
+      const salary = calculateSalary(owner.level, totalShopValue(data, owner.seat));
+      return Math.floor((salary * GAME_RULES.vacantPlot.balloonport.percentOfSalary) / 100);
+    }
+    case "taxOffice":
+      return Math.floor((calculateNetWorth(data, visitorSeat) * GAME_RULES.vacantPlot.taxOffice.visitorNetWorthPercent) / 100);
+    case "threeStarShop":
+      return calculateShopFee(data, tileId);
+    case "estateAgency":
+      return 0;
+  }
 }
 
 /** Net worth = cash + value of owned shops + current market value of all shares. */
@@ -400,7 +517,7 @@ export function calculateMaxInvestment(
   const tile = findTile(data.board, tileId);
   const state = data.shopStates[tileId];
   const player = getPlayer(data, seat);
-  if (!tile?.shop || !state || state.owner !== seat) return 0;
+  if (!tile || !propertyShop(tile, state) || !state || state.owner !== seat) return 0;
   return Math.max(
     0,
     Math.min(
@@ -580,7 +697,8 @@ export function previewShopInvest(
 ): ShopPreview | null {
   const tile = findTile(data.board, tileId);
   const state = data.shopStates[tileId];
-  if (!tile?.shop || !state || state.owner === null || !tile.districtId) return null;
+  const shop = tile ? propertyShop(tile, state) : null;
+  if (!tile || !shop || !state || state.owner === null || !tile.districtId) return null;
   const ownedSeat = state.owner;
   const { totalShops, ownedShops } = districtOwnership(data, tile.districtId, ownedSeat);
   const extraValue = state.extraValue ?? 0;
@@ -590,19 +708,20 @@ export function previewShopInvest(
     tileId,
     invested: state.invested,
     amount,
-    valueBefore: shopValue(tile.shop, state.invested, extraValue),
-    valueAfter: shopValue(tile.shop, after, extraValue),
-    levelBefore: shopLevel(tile.shop, state.invested),
-    levelAfter: shopLevel(tile.shop, after),
-    feeBefore: calculateFeeAmount(tile.shop, state.invested, totalShops, ownedShops),
-    feeAfter: calculateFeeAmount(tile.shop, after, totalShops, ownedShops),
+    valueBefore: shopValue(shop, state.invested, extraValue),
+    valueAfter: shopValue(shop, after, extraValue),
+    levelBefore: shopLevel(shop, state.invested),
+    levelAfter: shopLevel(shop, after),
+    feeBefore: calculateFeeAmount(shop, state.invested, totalShops, ownedShops),
+    feeAfter: calculateFeeAmount(shop, after, totalShops, ownedShops),
     maxCapital,
     room: shopInvestmentRoom(data, tileId, ownedSeat),
   };
 }
 
-export function tileDisplayName(tile: BoardTile): string {
+export function tileDisplayName(tile: BoardTile, state?: ShopState): string {
   if (tile.type === "shop" && tile.shop) return tile.shop.name;
+  if (tile.type === "plot") return propertyDisplayName(tile, state);
   switch (tile.type) {
     case "bank":
       return "Bank";
@@ -614,24 +733,34 @@ export function tileDisplayName(tile: BoardTile): string {
       return "Broker";
     case "rest":
       return "Rest";
+    case "boon":
+      return "Boon";
+    case "boom":
+      return "Boom";
     case "warp":
       return "Warp";
+    case "arcade":
+      return "Arcade";
     default:
       return "Tile";
   }
 }
 
-export function describeTile(data: Pick<GameData, "board">, tileId: string): string {
+export function describeTile(
+  data: Pick<GameData, "board"> & Partial<Pick<GameData, "shopStates">>,
+  tileId: string,
+): string {
   const tile = findTile(data.board, tileId);
   if (!tile) return tileId;
-  const name = tileDisplayName(tile);
-  if (tile.type === "shop" && tile.districtId) {
+  const state = data.shopStates?.[tile.id];
+  const name = tileDisplayName(tile, state);
+  if (isPropertyTile(tile) && tile.districtId) {
     const district = findDistrict(data.board, tile.districtId);
     return `${name} (${district?.name ?? "District"})`;
   }
   if (tile.type === "warp" && tile.warpTo) {
     const target = findTile(data.board, tile.warpTo);
-    return `Warp to ${target ? tileDisplayName(target) : tile.warpTo}`;
+    return `Warp to ${target ? tileDisplayName(target, data.shopStates?.[target.id]) : tile.warpTo}`;
   }
   return name;
 }

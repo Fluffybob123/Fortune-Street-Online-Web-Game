@@ -1,6 +1,8 @@
 import { Link } from "react-router-dom";
 import {
   GAME_RULES,
+  PLOT_BUILDINGS,
+  PLOT_BUILDING_IDS,
   SUIT_META,
   SUIT_ORDER,
   TILE_TYPE_LABELS,
@@ -12,7 +14,7 @@ import { SiteFooter, SiteHeader } from "../components/ui/SiteHeader";
 import { BrandMark, SuitIcon, suitToneColor } from "../components/art/Glyphs";
 import { SeatMark } from "../components/art/SeatMark";
 import { StorySwirl } from "../components/art/TownArt";
-import { formatNumber } from "../lib/format";
+import { formatGold, formatNumber } from "../lib/format";
 
 const R = GAME_RULES;
 
@@ -22,6 +24,9 @@ const TOC = [
   { id: "turn", label: "A turn, step by step" },
   { id: "tiles", label: "Tiles & landings" },
   { id: "shops", label: "Shops, fees & buyouts" },
+  { id: "plots", label: "Vacant plots & buildings" },
+  { id: "auctions", label: "Auctions" },
+  { id: "arcades", label: "Arcades & minigames" },
   { id: "stocks", label: "Districts & stocks" },
   { id: "suits", label: "Suits & promotion" },
   { id: "cards", label: "Venture cards" },
@@ -41,6 +46,11 @@ const TILE_NOTES: { type: (typeof TILE_TYPES)[number]; color: string; text: stri
     type: "shop",
     color: "#cfe0f5",
     text: `An unowned shop is offered for sale at its Buy price. Your buying power is cash plus stock value, and stocks sell automatically if cash is short. You can invest only when you land on one of your own shops, and only in that shop. On a rival's shop, you always pay its fee first. After the fee is paid, you may buy out the shop for ${R.forceBuy.multiplier} × value if your cash still covers it. A resting owner charges no fee and offers no buyout.`,
+  },
+  {
+    type: "plot",
+    color: "#efe2c8",
+    text: `A vacant plot is offered with one building. Each building price includes the land: 200 G each, or 1,000 G for a 3-Star Shop. Limits are 2 each across the board, except Tax Office and 3-Star Shop (1 each). A plot counts as a property slot in its district for shop counts, multipliers, capital limits, and stock averages. Built plots charge their own fee directly to the owner, with no district dividend. Before you roll, you may renovate a building you own on a plot or auction a property.`,
   },
   {
     type: "suit",
@@ -63,9 +73,24 @@ const TILE_NOTES: { type: (typeof TILE_TYPES)[number]; color: string; text: stri
     text: "Take a rest. Until the start of your next turn, your shops charge no fees and cannot be bought out. Your turn ends.",
   },
   {
+    type: "boon",
+    color: "#ffe6a3",
+    text: "Earn a 20% commission from the Bank on fees other players pay until the start of your next turn. The payer still pays the full fee, and a player never earns commission on their own fee.",
+  },
+  {
+    type: "boom",
+    color: "#f3c67a",
+    text: "Earn a 50% commission from the Bank on fees other players pay until the start of your next turn. This is the same commission as the Big Commission card.",
+  },
+  {
     type: "warp",
     color: "#dccaf3",
     text: "Move to the warp's destination and resolve that tile as a landing. A warp is never a final stop. Any warp lets you choose your direction on your next turn.",
+  },
+  {
+    type: "arcade",
+    color: "#edc8e6",
+    text: "Play one of four minigames chosen at random: Round the Blocks, Memory Block, Dart of Gold, or Slurpodrome. The Arcade has no owner, no fee, and no purchase price. Your turn ends after the minigame. See Arcades & minigames below.",
   },
 ];
 
@@ -131,7 +156,7 @@ export function HowToPlayPage() {
               How to play Fortune Avenue
             </h1>
             <p className="mt-2 max-w-2xl text-sm font-semibold leading-relaxed text-cream/80">
-              Fortune Avenue is a roll-and-move market game. Travel around a board, buy and upgrade shops, trade district
+              Fortune Avenue is a roll-and-move market game. Travel around a board, buy and upgrade shops and plot buildings, trade district
               stocks, collect four suits, and reach the net worth target to win.
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-1.5" aria-hidden="true">
@@ -170,7 +195,7 @@ export function HowToPlayPage() {
             <div className="grid gap-2 sm:grid-cols-3">
               {[
                 { title: "Cash", body: "Gold in hand." },
-                { title: "Shops", body: "Base price plus every investment in the shop." },
+                { title: "Properties", body: "Shops and plot buildings: current property value." },
                 { title: "Stocks", body: "Shares × the current price of each district." },
               ].map((item) => (
                 <div key={item.title} className="rounded-xl border-2 border-ink/15 bg-cream/70 p-3">
@@ -181,8 +206,8 @@ export function HowToPlayPage() {
             </div>
             <p>
               Net worth is checked at the Bank. If you hold all four suits when you reach the Bank, you promote first and
-              collect a salary. Promotion can push you over the target. Stocks and shops also add to net worth, even when
-              the price changes.
+              collect a salary. Promotion can push you over the target. Stocks, shops, and plot buildings also add to net
+              worth, even when the price changes.
             </p>
             <p>
               If every other player goes bankrupt, the last solvent player wins at once. A game normally lasts{" "}
@@ -221,7 +246,7 @@ export function HowToPlayPage() {
               </li>
               <li>
                 <strong>Starting seat:</strong> turn order follows seat numbers in a circle. At the start of the game, the
-                seeded generator shuffles the 103-card venture deck, deals 64 cards into the 8 × 8 grid, and picks the
+                seeded generator shuffles the 125-card venture deck, deals 64 cards into the 8 × 8 grid, and picks the
                 starting seat. All players begin on the Bank
                 tile.
               </li>
@@ -237,6 +262,7 @@ export function HowToPlayPage() {
                 <KeyValue label="Starting suits">None</KeyValue>
                 <KeyValue label="Starting shares">0 in every district</KeyValue>
                 <KeyValue label="Starting shops">None</KeyValue>
+                <KeyValue label="Starting plot buildings">None</KeyValue>
               </dl>
             </div>
           </SectionCard>
@@ -274,8 +300,9 @@ export function HowToPlayPage() {
               <li>
                 <strong>Finish the turn.</strong> Most actions end your turn at once: buying or declining a shop,
                 investing or skipping, paying a rival fee, deciding on a buyout, finishing a stock purchase, picking and
-                resolving a venture card, and resting. Then play passes to the next solvent seat. Resting status, temporary
-                fee changes, and commission cards clear when their owner&apos;s next turn begins.
+                resolving a venture card, finishing an arcade minigame, and resting. Then play passes to the next solvent
+                seat. Resting status, temporary fee changes, and commission cards clear when their owner&apos;s next turn
+                begins.
               </li>
             </ol>
             <p className="rounded-xl border border-harbor/25 bg-sky/50 px-3.5 py-2.5 text-xs font-bold leading-relaxed text-[#21456b]">
@@ -319,7 +346,10 @@ export function HowToPlayPage() {
             <p className="text-xs font-bold text-ink-soft">
               Every shop tile shows a badge. Blue <strong>Buy</strong> is the price to buy an unowned shop. Red{" "}
               <strong>Rent</strong> is the fee a visitor pays on an owned shop (0 G while the owner rests). <strong>L#</strong>{" "}
-              is the visual expansion step. Invested capital and the ownership multiplier set the fee.
+              is the visual expansion step. Invested capital and the ownership multiplier set the fee. On a plot, blue{" "}
+              <strong>Build</strong> shows 200 G, and red <strong>Fee</strong> shows the current building fee. The band mark{" "}
+              <strong>LOT</strong> means vacant, <strong>★#</strong> is a 3-Star Shop step, <strong>C#</strong> is Circus
+              expansion, and <strong>T#</strong> is the Checkpoint toll.
             </p>
           </SectionCard>
 
@@ -443,21 +473,265 @@ export function HowToPlayPage() {
             </ul>
           </SectionCard>
 
+          <SectionCard id="plots" eyebrow="Land and landmarks" title="Vacant plots & buildings">
+            <h3 className="font-display text-xl font-black">Buying a vacant plot</h3>
+            <p>
+              A vacant plot is a property tile with a land value of <strong>{formatGold(R.vacantPlot.landValue)}</strong>.
+              It counts as a property slot in its district for shop counts, fee multipliers, capital limits, and stock
+              averages. Landing on one offers seven buildings. The building price includes the land. Limits are counted
+              across the whole board. A plot holds only one building.
+            </p>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[560px] border-collapse text-left text-sm">
+                <caption className="sr-only">Plot buildings, costs, limits, and effects</caption>
+                <thead>
+                  <tr className="border-b-2 border-ink/30 text-[0.65rem] font-black uppercase tracking-wider text-ink-soft">
+                    <th scope="col" className="py-2 pr-3">Building</th>
+                    <th scope="col" className="py-2 pr-3">Cost</th>
+                    <th scope="col" className="py-2 pr-3">Limit</th>
+                    <th scope="col" className="py-2">Rules</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {PLOT_BUILDING_IDS.map((id) => {
+                    const meta = PLOT_BUILDINGS[id];
+                    return (
+                      <tr key={id} className="border-b border-ink/10 align-top last:border-b-0">
+                        <th scope="row" className="py-2 pr-3 text-xs font-black">{meta.name}</th>
+                        <td className="tab-num py-2 pr-3 text-xs font-extrabold">{formatNumber(meta.cost)} G</td>
+                        <td className="tab-num py-2 pr-3 text-xs font-extrabold">{meta.limit}</td>
+                        <td className="py-2 text-[0.82rem] font-semibold leading-relaxed">
+                          {meta.summary} <strong>Owner:</strong> {meta.ownerEffect} <strong>Rival:</strong> {meta.visitorEffect}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Formula label="Plot property value">
+                building cost + Circus upgrades (100 G each) + 3-Star invested capital + card value change
+              </Formula>
+              <Formula label="Vacant plot value">land value only = {formatNumber(R.vacantPlot.landValue)} G</Formula>
+            </div>
+            <p>
+              <strong>3-Star Shop:</strong> it works like a normal shop with base value 1,000 G and base fee 200 G. It
+              uses the normal shop fee, dividend, investment, and buyout rules. On its owner&apos;s landing, the owner
+              may invest in any shop they own. <strong>Other buildings</strong> charge their own fee directly to the owner
+              and pay no district dividend or stock-price change from fees. Commission cards still apply to these fees.
+              After paying a building fee, a buyout is offered at {R.forceBuy.multiplier} × property value where the fee
+              applies; Estate Agency charges no fee and offers no buyout.
+            </p>
+            <p>
+              <strong>Estate Agency:</strong> the owner may buy any unowned normal shop at its base price, using cash and
+              automatic stock sales, or skip. <strong>Checkpoint:</strong> the toll starts at 10 G and rises by 10 G each
+              time a rival passes or lands. A rival who cannot pay enters debt, and movement resumes after the debt is
+              settled. <strong>Home:</strong> the owner gathers every other player on the Home tile with no landing
+              effects. <strong>Balloonport:</strong> the owner flies to any other tile and resolves that landing.
+              <strong>Tax Office:</strong> the owner takes 5% of their own net worth from the Bank when landing; a rival
+              pays 10% of their net worth to the owner and may enter debt.
+            </p>
+            <h3 className="pt-1 font-display text-xl font-black">Renovating before you roll</h3>
+            <p>
+              Before you roll, press <strong>Manage properties</strong> to renovate a plot building you own. Choose a
+              different building type, a building that is still under its limit, and enough cash with the refund. The old
+              building sells to the Bank for {R.vacantPlot.renovationSalePercent}% of its value. The new building costs
+              full price. Level, toll, invested capital, and card value changes reset. You cannot renovate to the same
+              building type.
+            </p>
+            <p>
+              <strong>Debt sale:</strong> selling a plot building gives 75% of its value and leaves a vacant plot. The
+              plot can be bought again later. A shop sale instead resets the shop and starts a foreclosure auction.
+            </p>
+          </SectionCard>
+
+          <SectionCard id="auctions" eyebrow="Going, going, gone" title="Auctions">
+            <p>
+              Auctions use {formatGold(R.auction.bidIncrement)} bid steps. The bidders are the other solvent seats in
+              seat order after the seller. Each bidder may bid up to their cash plus stock market value. At settlement,
+              stocks sell automatically if cash is short. If your buying power cannot cover the next bid, you can only
+              pass. Use <strong>Manage properties</strong> before you roll to start a voluntary auction.
+            </p>
+            <div className="grid gap-2 sm:grid-cols-3">
+              <div className="rounded-xl border-2 border-ink/15 bg-cream/70 p-3">
+                <p className="font-display text-base font-black leading-tight">Voluntary auction</p>
+                <p className="mt-1 text-xs font-semibold leading-relaxed text-ink-soft">
+                  You choose an owned property before rolling. The starting bid is its current value. The highest bidder
+                  pays you. If no one bids, the Bank pays you the starting value and the property resets to unowned. You
+                  then return to your turn before rolling.
+                </p>
+              </div>
+              <div className="rounded-xl border-2 border-ink/15 bg-cream/70 p-3">
+                <p className="font-display text-base font-black leading-tight">Card #74 Forced Auction</p>
+                <p className="mt-1 text-xs font-semibold leading-relaxed text-ink-soft">
+                  Choose an owned property to auction. The starting bid is 2 × its current value. The winner keeps the
+                  property and pays you. If no one bids, the Bank pays you 2 × value and the property resets to unowned.
+                  The card then ends your turn.
+                </p>
+              </div>
+              <div className="rounded-xl border-2 border-ink/15 bg-cream/70 p-3">
+                <p className="font-display text-base font-black leading-tight">Debt foreclosure</p>
+                <p className="mt-1 text-xs font-semibold leading-relaxed text-ink-soft">
+                  When you sell a shop to cover debt, you get 75% of its value at once. The shop then resets to base and
+                  is auctioned starting at its base price. The winning bid goes to the Bank. If no one bids, it stays
+                  unowned at base. Your debt resumes after the auction.
+                </p>
+              </div>
+            </div>
+            <p className="text-xs font-bold text-ink-soft">
+              Bids alternate between the remaining bidders. A bidder leaves the auction when they pass. When one bidder
+              remains and that bidder has the highest bid, they win. The auction dialog shows the seller, current bid,
+              next bid, your buying power, and the bidders still in the auction.
+            </p>
+          </SectionCard>
+
+          <SectionCard id="arcades" eyebrow="Step right up" title="Arcades & minigames">
+            <p>
+              Each built-in board has 1–2 <strong>Arcade</strong> tiles. An Arcade is a neutral tile: it has no owner,
+              no fee, and no purchase price. Landing on it starts one of four minigames, picked at random by the seeded
+              generator. Resolving the minigame always ends your turn. Arcade venture cards can also start a minigame
+              without moving your token; direct-play arcade cards do not resolve the tile you stand on and do not move
+              you on the board.
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className="rounded-xl border-2 border-ink/15 bg-cream/70 p-3">
+                <p className="font-display text-base font-black leading-tight">Round the Blocks</p>
+                <p className="mt-1 text-xs font-semibold leading-relaxed text-ink-soft">
+                  You stop {R.arcade.roundTheBlocks.rows} rows of {R.arcade.roundTheBlocks.columns} symbols, one row at a
+                  time. All {8} lines count: 3 rows, 3 columns, and 2 diagonals. More than one winning line can pay on the
+                  same grid. The five symbols are equally likely.
+                </p>
+                <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs font-semibold leading-relaxed text-ink-soft">
+                  <li>
+                    <strong>3 Lanterns:</strong> {formatGold(R.arcade.roundTheBlocks.lanternGoldPerLevel)} × your level per
+                    line.
+                  </li>
+                  <li>
+                    <strong>3 Lucky 7s:</strong> {formatGold(R.arcade.roundTheBlocks.sevenGoldPerLevel)} × your level per
+                    line.
+                  </li>
+                  <li>
+                    <strong>3 Stock symbols:</strong> {R.arcade.roundTheBlocks.stockSharesPerLevel} × your level shares of
+                    the most valuable district per line.
+                  </li>
+                  <li>
+                    <strong>3 Suit Yourself:</strong> 1 Suit Yourself card per line, up to the 9-card limit.
+                  </li>
+                  <li>
+                    <strong>3 Warp symbols:</strong> warp to any tile you choose and resolve that landing. Any later
+                    lines still pay before you warp. You may choose direction on your next turn.
+                  </li>
+                </ul>
+              </div>
+              <div className="rounded-xl border-2 border-ink/15 bg-cream/70 p-3">
+                <p className="font-display text-base font-black leading-tight">Memory Block</p>
+                <p className="mt-1 text-xs font-semibold leading-relaxed text-ink-soft">
+                  Pick 1 of {R.arcade.memoryBlock.blockCount} face-down ? Blocks. The prizes are shuffled in secret, so
+                  the public game view never shows which block holds which prize. The documented prize list has five
+                  prizes; the six-block pool uses one extra Coin block to fill the sixth block. This adaptation follows
+                  in-game text for Coin and stocks where fan prose is inconsistent.
+                </p>
+                <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs font-semibold leading-relaxed text-ink-soft">
+                  <li>
+                    <strong>Shop Boost:</strong> every shop you own grows by {R.arcade.memoryBlock.growPercent}%.
+                  </li>
+                  <li>
+                    <strong>Coin:</strong> take {formatGold(R.arcade.memoryBlock.coinGoldPerLevel)} × your level from the
+                    Bank.
+                  </li>
+                  <li>
+                    <strong>Suit Yourself:</strong> take 1 Suit Yourself card (maximum 9).
+                  </li>
+                  <li>
+                    <strong>Blue Chips:</strong> take {R.arcade.memoryBlock.mostValuableShares} shares of the most valuable
+                    district.
+                  </li>
+                  <li>
+                    <strong>Market Dip:</strong> every shop you own loses {R.arcade.memoryBlock.shrinkPercent}% of its
+                    value.
+                  </li>
+                </ul>
+              </div>
+              <div className="rounded-xl border-2 border-ink/15 bg-cream/70 p-3">
+                <p className="font-display text-base font-black leading-tight">Dart of Gold</p>
+                <p className="mt-1 text-xs font-semibold leading-relaxed text-ink-soft">
+                  Throw two darts. The first picks one of six items at random. The second picks one solvent player or
+                  <strong> everyone</strong> at random. Each recipient uses their own level for gold prizes.
+                </p>
+                <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs font-semibold leading-relaxed text-ink-soft">
+                  <li>
+                    <strong>Coin:</strong> {formatGold(R.arcade.dartOfGold.singleCoinPerLevel)} × the recipient&apos;s
+                    level.
+                  </li>
+                  <li>
+                    <strong>Three Coins:</strong> {formatGold(R.arcade.dartOfGold.tripleCoinPerLevel)} × the
+                    recipient&apos;s level.
+                  </li>
+                  <li>
+                    <strong>Treasure Chest:</strong> {formatGold(R.arcade.dartOfGold.chestGoldPerLevel)} × the
+                    recipient&apos;s level.
+                  </li>
+                  <li>
+                    <strong>Stock Cards:</strong> {R.arcade.dartOfGold.stockShares} shares in one random district. If the
+                    dart hits everyone, all recipients receive shares in the same district.
+                  </li>
+                  <li>
+                    <strong>Shop Boost:</strong> the recipient&apos;s owned shops grow by {R.arcade.dartOfGold.growPercent}%.
+                  </li>
+                  <li>
+                    <strong>Market Dip:</strong> the recipient&apos;s owned shops lose {R.arcade.dartOfGold.shrinkPercent}%
+                    of their value.
+                  </li>
+                </ul>
+              </div>
+              <div className="rounded-xl border-2 border-ink/15 bg-cream/70 p-3">
+                <p className="font-display text-base font-black leading-tight">Slurpodrome</p>
+                <p className="mt-1 text-xs font-semibold leading-relaxed text-ink-soft">
+                  Five slimes race, and each lane shows {R.arcade.slurpodrome.minChests}–{R.arcade.slurpodrome.maxChests}{" "}
+                  coin chests before anyone picks. The player who landed picks a slime first, then every other solvent
+                  player picks in turn order. Every player backs one slime. The race uses the seeded generator; Standard
+                  rules apply.
+                </p>
+                <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs font-semibold leading-relaxed text-ink-soft">
+                  <li>
+                    Each coin chest a slime opens pays its backer {formatGold(R.arcade.slurpodrome.chestGold)}.
+                  </li>
+                  <li>
+                    The backer of the winning slime gets {formatGold(R.arcade.slurpodrome.winnerGoldPerLevel)} × their
+                    level. If no player backed the winner, no winner bonus is paid.
+                  </li>
+                  <li>Coins already collected stay with the backer even if their slime is knocked out.</li>
+                </ul>
+              </div>
+            </div>
+            <p className="text-xs font-bold text-ink-soft">
+              <strong>Arcade cards:</strong> #45 and #125 roll the die and warp by parity. Odd (1, 3, or 5) warps to the
+              first Rest or Boon tile and resolves that landing. Even (2, 4, or 6) warps to the first Arcade tile, grants
+              direction choice, and starts a random minigame. #68 plays Memory Block; #76 plays Round the Blocks; #127
+              plays Round the Blocks and then Memory Block without moving. If a Round the Blocks Warp prize happens during
+              a queued card game, the warp landing replaces the rest of the queue.
+            </p>
+          </SectionCard>
+
           <SectionCard id="stocks" eyebrow="The market board" title="Districts & stocks">
             <p>
-              Every board has districts. Each district has shops and a stock price that tracks their value. Investments,
-              buyouts, shop sales, venture card value changes, card price shifts, and large trades all move it.
+              Every board has districts. Each district has property slots (shops and plots) and a stock price that tracks
+              their value. Investments, buyouts, building changes, sales, venture card value changes, card price shifts,
+              and large trades all move it.
             </p>
             <Formula label="Stock price">
-              base = max({R.stocks.minPrice}, round( {R.stocks.valuePercent}% × average shop value in the district ))
+              base = max({R.stocks.minPrice}, round( {R.stocks.valuePercent}% × average property value in the district ))
             </Formula>
             <Formula label="Price with card and trades">
               price = max(1, round(base × (100 + card percent) ÷ 100) + trade offset)
             </Formula>
             <ul className="list-disc space-y-1.5 pl-5">
               <li>
-                <strong>Shop values set the baseline:</strong> the average includes every shop in the district, owned or
-                unowned. When any shop gains value through investment or a card, the share price follows.
+                <strong>Property values set the baseline:</strong> the average includes every shop and plot in the
+                district, owned or unowned, counting plots toward the district property count. A vacant plot counts as
+                200 G. When any property gains value through investment, building, upgrade, renovation, or a card, the
+                share price follows. Building fees other than the 3-Star Shop do not change stock prices.
               </li>
               <li>
                 <strong>Large trades move the price:</strong> buying or selling{" "}
@@ -537,10 +811,11 @@ export function HowToPlayPage() {
 
           <SectionCard id="cards" eyebrow="The venture deck" title="Venture cards">
             <p>
-              The venture deck has <strong>103 cards</strong> from the 128-card Fortune Street Wii set. It includes all
+              The venture deck has <strong>125 cards</strong> from the 128-card Fortune Street Wii set. It includes all
               23 Standard-only cards from the Wii set (district growth and dips, extra stock cards, share tax, closing
-              time, and more). The other 25 Wii cards are left out because they need systems this game does not have yet
-              (auctions, cameos, arcades, player transfers, swaps, and random warps). At the start of the game, the
+              time, and more), the auction card #74, and all 5 arcade cards (#45, #68, #76, #125, #127). The other 3 Wii
+              cards are left out because this game does not have cameo characters yet: the 3 cameo cards (#28, #91,
+              #92). At the start of the game, the
               seeded generator shuffles the deck and deals{" "}
               <strong>{R.venture.cardsInGrid} distinct cards</strong> face down into an{" "}
               <strong>{R.venture.gridColumns} × {R.venture.gridRows} grid</strong>. Landing on a Venture tile or a Suit
@@ -585,12 +860,14 @@ export function HowToPlayPage() {
                     ["Roll growth and shop gamble", "Roll the die: odd grows your shops (2–20%), even grows other shops by 5% or takes/pays 20 G per shop."],
                     ["Sell a shop to the Bank", "Sell for 2–4 × value or value + 200/500 G. Forced cards require a shop; optional cards can be declined."],
                     ["Buy a shop by card", "Buy an unowned shop at base price, 2 × value, or value + 200 G, or buy any rival shop for 3–5 × value. A rival seller receives the full card price; the Bank takes no cut."],
+                    ["Auction a property", "#74 Forced Auction: choose one owned property and auction it at 2 × value. The winner keeps it and pays you; with no bids the Bank pays 2 × value and resets it."],
                     ["Invest by card", "Choose one of your shops and invest your own cash. Paid Capital first takes a 100 G fee. Two cards invest up to 200 G or 400 G of the Bank's money at no cost to you. Optional."],
                     ["Shares and dividends", "Receive 20 random shares, 5 shares in every district, or 10 shares of the most valuable district. Take 10% or 20% of your share value in cash."],
                     ["Share price shifts and offers", "A random district rises 10–30% or falls 10–20%; Chosen Rise picks a district for +20%. Buy shares in one district at 90%, 100%, or 110% of market price. Sell stocks at 20% or 35% above market price. A stock sale does not move the price."],
                     ["Extra moves and warps", "Roll again, repeat your roll, move 1–2 more squares, or roll 7–8. Two extra-roll cards make the next owned-shop landing free or half price. Zoom to the Bank for free or for 100 G, a shop, a Suit/Venture tile, any non-card tile for 100 G, or any tile."],
+                    ["Arcade minigames", "#45 and #125 roll the die: odd warps to the first Rest/Boon tile and resolves it; even warps to the first Arcade tile and plays a random minigame (with direction choice next turn). #68 plays Memory Block, #76 plays Round the Blocks, and #127 plays Round the Blocks then Memory Block. Direct-play cards do not move you."],
                     ["Direction, fees, and commissions", "Choose which direction to move on your next turn (one player or every player). Raise or lower shop fees by 30% or 50% until each owner's next turn, set every shop fee to a flat 100 G, or close every shop until each owner's next turn; some cards also roll again and move. Earn a 50% or 75% commission from the Bank on fees other players pay until your next turn."],
-                    ["Other players", "Odd/even roll closes your shops or all other shops. Force every other player's next roll to 1 or 7. Pull every other player to your tile; each pulled player may choose direction next turn."],
+                    ["Other players", "Odd/even roll closes your shops or all other shops. Force every other player's next roll to 1 or 7. Pull every other player to your tile, swap other players, scramble everyone to one player's tile, or send warps to random tiles; moved players may choose direction next turn. Roll-based transfers collect from or pay first place, last place, or every other player. Transfer cards pay up to each payer's ready cash; cards that make you pay several players enter debt if your cash is short."],
                   ].map(([effect, detail]) => (
                     <tr key={effect} className="border-b border-ink/10 align-top last:border-b-0">
                       <th scope="row" className="w-48 py-2.5 pr-3 text-xs font-black">{effect}</th>
@@ -607,7 +884,7 @@ export function HowToPlayPage() {
 
           <SectionCard id="debt" eyebrow="When cash runs short" title="Debt & bankruptcy">
             <p>
-              If you must pay a fee or a card loss and do not have enough cash, you enter the <strong>debt</strong> step.
+              If you must pay a fee, a building fee, or a card loss and do not have enough cash, you enter the <strong>debt</strong> step.
               You must raise enough cash to pay the full amount due. A fee debt uses the full fee before your own
               dividend is credited; your dividend is recalculated from the shares you still hold when the fee settles:
             </p>
@@ -618,31 +895,34 @@ export function HowToPlayPage() {
                 amount you want.
               </li>
               <li>
-                <strong>Sell shops</strong> back to the Bank for 75% of their value: floor(shop value ×{" "}
-                {R.sale.numerator} ÷ {R.sale.denominator}). The shop resets to unowned at base value, its ownership
-                multipliers change, and its stock price follows the new shop values. It can be bought again later like any
-                other unowned shop.
+                <strong>Sell properties.</strong> A shop is bought by the Bank for 75% of its value: floor(shop value ×{" "}
+                {R.sale.numerator} ÷ {R.sale.denominator}). The shop resets to base and is then auctioned starting at its
+                base price; the winning bid goes to the Bank, and your debt resumes after the auction. A plot building
+                gives 75% of its value and leaves a vacant plot; it is not auctioned. Ownership multipliers and stock
+                prices follow the new property values. Properties can be bought again later.
               </li>
               <li>
-                You may sell stocks and shops in any order. As soon as your cash covers the amount due, the debt is paid
-                and your turn ends. If you raise more cash than you need, the extra cash stays with you.
+                You may sell stocks and properties in any order. A foreclosure auction finishes before the debt resumes.
+                As soon as your cash covers the amount due, the debt is paid and your turn ends. If you raise more cash
+                than you need, the extra cash stays with you.
               </li>
               <li>
-                If you sell every stock and shop and your cash is still short, you go <strong>bankrupt</strong>.
+                If you sell every stock and property and your cash is still short, you go <strong>bankrupt</strong>.
               </li>
             </ol>
             <div className="grid gap-2 sm:grid-cols-2">
               <div className="rounded-xl border-2 border-brick/30 bg-[#fbe9dc] p-3">
                 <p className="font-display text-base font-black leading-tight text-[#7a2b1c]">Fee debt bankruptcy</p>
                 <p className="mt-1 text-xs font-semibold leading-relaxed text-[#7a2b1c]">
-                  Your shops reset to unowned, your stocks are lost, and your remaining cash goes to the shop owner
-                  toward the unpaid fee. No dividend is paid.
+                  Your properties reset to unowned or vacant, your stocks are lost, and your remaining cash goes to the
+                  property owner toward the unpaid fee. No dividend is paid.
                 </p>
               </div>
               <div className="rounded-xl border-2 border-brick/30 bg-[#fbe9dc] p-3">
                 <p className="font-display text-base font-black leading-tight text-[#7a2b1c]">Card loss bankruptcy</p>
                 <p className="mt-1 text-xs font-semibold leading-relaxed text-[#7a2b1c]">
-                  Your shops reset to unowned, your stocks are lost, and your remaining cash goes to the Bank.
+                  Your properties reset to unowned or vacant, your stocks are lost, and your remaining cash goes to the
+                  Bank.
                 </p>
               </div>
             </div>
@@ -656,7 +936,7 @@ export function HowToPlayPage() {
             <ul className="list-disc space-y-1.5 pl-5">
               <li>
                 <strong>Reach the target at the Bank.</strong> After any promotion at the Bank, compare your net worth
-                (cash + shop values + stock market value) with the target. If it is equal or higher, you win. This applies
+                (cash + shop and plot building values + stock market value) with the target. If it is equal or higher, you win. This applies
                 when you land on the Bank, pass it, or arrive by a venture card. The stock purchase screen does not open
                 after a win.
               </li>
@@ -687,20 +967,23 @@ export function HowToPlayPage() {
                 <strong>Direction, roll &amp; exits:</strong> when your turn starts with a direction choice (all first
                 turns, Bank landings, warps, and turning-point cards), press <strong>Go forward</strong> or{" "}
                 <strong>Move backward</strong> before rolling. Before rolling, press <strong>Sell stocks</strong> if you
-                want to sell shares. If you reach a branch, press an exit button in the banner or click a highlighted
-                exit tile on the board.
+                want to sell shares, or <strong>Manage properties</strong> to renovate a plot building or start a
+                voluntary auction. If you reach a branch, press an exit button in the banner or click a highlighted exit
+                tile on the board.
               </li>
               <li>
-                <strong>Dialogs:</strong> choices open in a dialog: shop offers, investment (slider, presets, Max, and a
-                live preview), rival fees, the optional buyout after the fee, one-district stock purchase (including
-                card prices), the {"8 × 8"} venture card grid, venture card choices, debt sales, and game over. Stock
+                <strong>Dialogs:</strong> choices open in a dialog: shop offers, vacant plot building, investment (slider,
+                presets, Max, and a live preview), investment target, Circus expansion, Balloonport travel, Estate Agency
+                purchase, rival fees, the optional buyout after the fee, auction bidding, manage properties (renovation
+                and voluntary auction), one-district stock purchase (including card prices), the {"8 × 8"} venture card
+                grid, venture card choices, debt sales, and game over. Stock
                 quantities use − / + buttons, a number field, and Max. Choices are blocked until you finish them. Escape
                 closes only optional dialogs.
               </li>
               <li>
                 <strong>Panels:</strong> the player panels show cash, net worth progress, level, shops, suit slots, shares,
                 Suit Yourself count, resting status, direction choice, temporary fee modifiers, and commission. The
-                district panel shows stock prices, average shop value,
+                district panel shows stock prices, average property value,
                 venture card price shifts, trade price shifts, owners, and shareholders. The event log lists every action and money change. All three stay on the Game
                 screen.
               </li>
@@ -739,13 +1022,34 @@ export function HowToPlayPage() {
                   9 / 11 / 13 / 15; 8 shops: same with 18; 3 shops: 1 / 2 / 5; 2 shops: CSMM 0.5 / 2)
                 </KeyValue>
                 <KeyValue label="Per-turn investment budget">{formatNumber(R.investment.turnLimit)} G</KeyValue>
+                <KeyValue label="Vacant plot land value">{R.vacantPlot.landValue} G</KeyValue>
+                <KeyValue label="Plot buildings">
+                  {PLOT_BUILDING_IDS.filter((id) => id !== "threeStarShop").length} types at 200 G · limit 2 each · Tax Office max 1 · 3-Star Shop 1,000 G max 1
+                </KeyValue>
+                <KeyValue label="Circus fees / expansion">
+                  {R.vacantPlot.circus.fees.join(" / ")} G · expand {R.vacantPlot.circus.upgradeCost} G up to {R.vacantPlot.circus.maxUpgrades} times
+                </KeyValue>
+                <KeyValue label="Checkpoint toll">{R.vacantPlot.checkpoint.startToll} G · +10 G each rival pass or landing</KeyValue>
+                <KeyValue label="Home fee">{R.vacantPlot.home.perOwnerLevel} G × owner level</KeyValue>
+                <KeyValue label="Balloonport / Tax Office">
+                  floor({R.vacantPlot.balloonport.percentOfSalary}% of owner salary) · tax owner +{R.vacantPlot.taxOffice.ownerNetWorthPercent}% / rival −{R.vacantPlot.taxOffice.visitorNetWorthPercent}% of net worth
+                </KeyValue>
+                <KeyValue label="Renovation sale">{R.vacantPlot.renovationSalePercent}% of old building value · new building full price</KeyValue>
               </dl>
               <dl>
                 <KeyValue label="Buyout cost (after the fee)">{R.forceBuy.multiplier} × shop value</KeyValue>
                 <KeyValue label="Buyout split">owner {R.forceBuy.sellerMultiplier} × value · Bank {R.forceBuy.bankMultiplier} × value</KeyValue>
                 <KeyValue label="Venture card grid">{R.venture.gridColumns} × {R.venture.gridRows} = {R.venture.cardsInGrid} panels</KeyValue>
                 <KeyValue label="Card line bonus">4/5/6/7/8 in a row → {([4, 5, 6, 7, 8] as const).map((count) => `${R.venture.lineBonus[count]} G`).join(" / ")}</KeyValue>
-                <KeyValue label="Debt shop sale value">floor(value × {R.sale.numerator} ÷ {R.sale.denominator})</KeyValue>
+                <KeyValue label="Debt shop sale value">
+                  floor(value × {R.sale.numerator} ÷ {R.sale.denominator}) · then auction starts at base price
+                </KeyValue>
+                <KeyValue label="Debt plot building sale value">
+                  floor(value × {R.sale.numerator} ÷ {R.sale.denominator}) · plot becomes vacant, no auction
+                </KeyValue>
+                <KeyValue label="Auction bids">
+                  +{R.auction.bidIncrement} G steps · voluntary starts at value · card #74 starts at {R.auction.cardStartingMultiplier} × value · foreclosure starts at base price
+                </KeyValue>
                 <KeyValue label="Fee dividends">
                   {R.fee.dividendPerSharePercent}% per share · max {R.fee.maxDividendPercent}% · paid by the Bank
                 </KeyValue>
@@ -755,15 +1059,18 @@ export function HowToPlayPage() {
                 <KeyValue label="Commission cards">
                   50% / 75% of fees other players pay, paid by the Bank until your next turn
                 </KeyValue>
+                <KeyValue label="Commission squares">
+                  Boon 20% · Boom 50% · same rule until your next turn
+                </KeyValue>
                 <KeyValue label="Fee formula">
                   floor(baseFee × ownership multiplier × (base price + 2 × invested) ÷ base price)
                 </KeyValue>
                 <KeyValue label="Salary">
-                  {R.promotion.baseSalary} + {R.promotion.perLevel} × level before promotion + floor(shop value ÷{" "}
+                  {R.promotion.baseSalary} + {R.promotion.perLevel} × level before promotion + floor(total property value ÷{" "}
                   {R.promotion.shopValueDivisor})
                 </KeyValue>
                 <KeyValue label="Stock price">
-                  round({R.stocks.valuePercent}% × average shop value), adjusted by card % and 10+ share trades
+                  round({R.stocks.valuePercent}% × average property value), adjusted by card % and 10+ share trades
                 </KeyValue>
                 <KeyValue label="Stock trade impact">
                   {R.stocks.tradeImpactShares}+ shares → ±(floor(price ÷ {R.stocks.tradeImpactDivisor}) + 1)

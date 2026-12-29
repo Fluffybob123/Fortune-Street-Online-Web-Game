@@ -88,9 +88,18 @@ type ActionBannerProps = {
   onAction: (action: GameAction) => void;
   busy: boolean;
   onSellStocks?: () => void;
+  onManageProperties?: () => void;
 };
 
-export function ActionBanner({ view, isAnimating, animatingSeat, onAction, busy, onSellStocks }: ActionBannerProps) {
+export function ActionBanner({
+  view,
+  isAnimating,
+  animatingSeat,
+  onAction,
+  busy,
+  onSellStocks,
+  onManageProperties,
+}: ActionBannerProps) {
   const active = view.players[view.activeSeat]!;
   const def = getSeatDefinition(active.seat);
   const character = characterForPlayer(active);
@@ -169,6 +178,20 @@ export function ActionBanner({ view, isAnimating, animatingSeat, onAction, busy,
                 </button>
               );
             })}
+            {onManageProperties ? (
+              <button
+                type="button"
+                className="ink-button btn-secondary text-left"
+                onClick={onManageProperties}
+                disabled={busy || isAnimating}
+              >
+                <span className="flex flex-col items-start gap-0.5">
+                  <span className="text-[0.6rem] font-black uppercase tracking-wider opacity-80">Before rolling</span>
+                  <span>Manage properties</span>
+                  <span className="text-[0.68rem] font-bold opacity-80">Renovate a plot or auction a shop</span>
+                </span>
+              </button>
+            ) : null}
           </div>
         </div>
       );
@@ -191,9 +214,19 @@ export function ActionBanner({ view, isAnimating, animatingSeat, onAction, busy,
       body = (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs font-semibold text-ink-soft sm:text-sm">
-            Roll, or sell stocks first. Choose an exit at branches.
+            Roll, or sell stocks and manage properties first. Choose an exit at branches.
           </p>
           <div className="flex flex-wrap items-center gap-2">
+            {onManageProperties ? (
+              <button
+                type="button"
+                className="ink-button btn-secondary px-3.5 py-2 text-sm"
+                onClick={onManageProperties}
+                disabled={busy || isAnimating}
+              >
+                Manage properties
+              </button>
+            ) : null}
             {hasShares && onSellStocks ? (
               <button
                 type="button"

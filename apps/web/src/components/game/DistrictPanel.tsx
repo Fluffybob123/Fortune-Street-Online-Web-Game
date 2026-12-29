@@ -29,7 +29,7 @@ export function DistrictPanel({ view }: { view: PublicGameView }) {
           const stockModifier = view.districts[district.id]?.stockModifier ?? 0;
           const stockOffset = view.districts[district.id]?.stockOffset ?? 0;
           const districtShops = view.board.tiles.filter(
-            (tile) => tile.type === "shop" && tile.districtId === district.id,
+            (tile) => (tile.type === "shop" || tile.type === "plot") && tile.districtId === district.id,
           );
           const ownerCounts = new Map<number | null, number>();
           for (const tile of districtShops) {
@@ -55,7 +55,7 @@ export function DistrictPanel({ view }: { view: PublicGameView }) {
                   <div className="min-w-0">
                     <h3 className="truncate font-display text-base font-black leading-tight">{district.name}</h3>
                     <p className="text-[0.68rem] font-bold text-ink-soft">
-                      Base stock {formatGold(basePrice)} · Avg shop {formatGold(Math.round(averageValue))}
+                      Base stock {formatGold(basePrice)} · Avg property {formatGold(Math.round(averageValue))}
                     </p>
                   </div>
                 </div>
@@ -68,8 +68,8 @@ export function DistrictPanel({ view }: { view: PublicGameView }) {
               </div>
 
               <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[0.64rem] font-bold">
-                <span className="chip" title="Stock baseline = 4% of the average shop value in this district">
-                  4% of shop value
+                <span className="chip" title="Stock baseline = 4% of the average property value in this district">
+                  4% of property value
                 </span>
                 {stockModifier !== 0 ? (
                   <span
@@ -86,9 +86,9 @@ export function DistrictPanel({ view }: { view: PublicGameView }) {
                     {stockOffset} G
                   </span>
                 ) : null}
-                <span className="chip" title="Shops owned by each player / unowned">
+                <span className="chip" title="Shops and plots owned by each player / unowned">
                   <ShopTinyIcon />
-                  Shops: {ownerSeats.length === 0
+                  Properties: {ownerSeats.length === 0
                     ? `unowned ${ownerCounts.get(null) ?? 0}`
                     : ownerSeats
                         .map((player) => `${player.name.split(" ")[0]} ${ownerCounts.get(player.seat) ?? 0}`)

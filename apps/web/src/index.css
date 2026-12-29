@@ -232,6 +232,10 @@
   background: linear-gradient(180deg, #fffdf6 0%, #fdf2dd 100%);
 }
 
+.tile-face-type-plot {
+  background: linear-gradient(180deg, #fbf5e8 0%, #ebdcc2 100%);
+}
+
 .tile-face-type-venture {
   background: linear-gradient(180deg, #fbe0c6 0%, #f5c9a4 100%);
 }
@@ -244,8 +248,20 @@
   background: linear-gradient(180deg, #e5f1dd 0%, #cfe4c3 100%);
 }
 
+.tile-face-type-boon {
+  background: linear-gradient(180deg, #fff2cc 0%, #ffe6a3 100%);
+}
+
+.tile-face-type-boom {
+  background: linear-gradient(180deg, #fbe0b0 0%, #f3c67a 100%);
+}
+
 .tile-face-type-warp {
   background: linear-gradient(180deg, #efe4fb 0%, #dccaf3 100%);
+}
+
+.tile-face-type-arcade {
+  background: linear-gradient(180deg, #fbe8f6 0%, #edc8e6 100%);
 }
 
 .tile-band {
@@ -308,9 +324,15 @@
   padding: clamp(0.5px, 0.1cqw, 1.5px) clamp(1px, 0.2cqw, 2.5px) clamp(0.5px, 0.1cqw, 1.5px);
 }
 
-.tile-face-type-shop .tile-center {
+.tile-face-type-shop .tile-center,
+.tile-face-type-plot .tile-center {
   justify-content: flex-start;
   padding-top: clamp(0.5px, 0.12cqw, 2px);
+}
+
+.tile-face-type-plot .tile-label {
+  font-size: clamp(7.4px, 1.04cqw, 13px);
+  font-weight: 900;
 }
 
 .tile-icon {

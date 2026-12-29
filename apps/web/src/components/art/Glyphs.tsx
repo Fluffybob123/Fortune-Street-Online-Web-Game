@@ -113,6 +113,15 @@ export function TileTypeIcon({ tile, className, accent = "#d99a2b" }: TileTypeIc
         </g>
       ) : null}
 
+      {tile.type === "plot" ? (
+        <g {...common}>
+          <rect x="5.2" y="5.4" width="21.6" height="21.2" rx="3.5" fill="#f6ead2" strokeDasharray="2.4 2.2" />
+          <path d="M8.5 20.8 L14.2 14.6 L18 18 L23.6 11.6" fill="none" stroke={accent} strokeWidth="2.2" />
+          <path d="M16 7.6 V12.4 M13.6 10 H18.4" fill="none" strokeWidth="2" />
+          <circle cx="23.4" cy="22.6" r="1.7" fill={accent} strokeWidth="1.1" />
+        </g>
+      ) : null}
+
       {tile.type === "venture" ? (
         <g {...common}>
           <g transform="rotate(-7 16 16)">
@@ -143,11 +152,38 @@ export function TileTypeIcon({ tile, className, accent = "#d99a2b" }: TileTypeIc
         </g>
       ) : null}
 
+      {tile.type === "boon" ? (
+        <g {...common}>
+          <circle cx="16" cy="16" r="10.4" fill="#ffe6a3" />
+          <path d="M16 9.5 V22.5 M12.2 13.4 C12.2 11.2 19.8 11.2 19.8 13.4 C19.8 15.6 12.2 15.4 12.2 17.8 C12.2 20.2 19.8 20.2 19.8 17.8" fill="none" strokeWidth="1.8" />
+          <circle cx="24.2" cy="7.8" r="1.5" fill="#2f7d4b" strokeWidth="1.1" />
+        </g>
+      ) : null}
+
+      {tile.type === "boom" ? (
+        <g {...common}>
+          <path d="M16 3.2 L19 10.4 L26.4 7.4 L23.4 14.8 L28.8 16 L23.4 17.2 L26.4 24.6 L19 21.6 L16 28.8 L13 21.6 L5.6 24.6 L8.6 17.2 L3.2 16 L8.6 14.8 L5.6 7.4 L13 10.4 Z" fill="#f3c67a" />
+          <circle cx="16" cy="16" r="5.4" fill="#fffaf0" />
+          <circle cx="16" cy="16" r="2.1" fill="#b23a3a" stroke="none" />
+        </g>
+      ) : null}
+
       {tile.type === "warp" ? (
         <g {...common}>
           <path d="M16 3.8 C23.5 3.8 28.2 10.8 26 17.6 C23.8 24.2 17.4 27.8 10.9 25.8 C5.6 24 3.6 18.8 5.8 14 C7.8 9.4 12.8 7.4 17.7 9.2 C21.5 10.8 22 15.6 19.2 17.8 C16.9 19.6 13.2 18.8 12.3 16.2" fill="none" stroke="#6d3fa0" strokeWidth="3.2" />
           <circle cx="24.7" cy="7.4" r="1.6" fill="#d99a2b" strokeWidth="1.2" />
           <circle cx="7.2" cy="24.6" r="1.2" fill="#0f766e" strokeWidth="1.2" />
+        </g>
+      ) : null}
+
+      {tile.type === "arcade" ? (
+        <g {...common}>
+          <rect x="6.2" y="5.4" width="19.6" height="22.4" rx="3.4" fill="#8b3a84" />
+          <rect x="9" y="8.2" width="14" height="9.2" rx="1.6" fill="#fff2c4" />
+          <path d="M11 12.8 L13.4 10.6 L15.8 13 L18.2 10.8 L21 13.2" fill="none" stroke="#2b2523" strokeWidth="1.5" />
+          <circle cx="20.6" cy="21.4" r="2.1" fill="#f6d88f" />
+          <path d="M11.4 19.4 V23.4 M9.4 21.4 H13.4" fill="none" stroke="#fffaf0" strokeWidth="1.7" />
+          <rect x="9.5" y="26.6" width="13" height="2" rx="1" fill="#2b2523" />
         </g>
       ) : null}
     </svg>
